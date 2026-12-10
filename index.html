@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desobstrucciones por temporada · Cocina Heroica</title>
+<meta name="claude:search" content="Gráfica interactiva de desobstrucciones de alcantarillado por mes, con los años 2024, 2025 y 2026 superpuestos sobre el mismo eje de enero a diciembre. Se filtra por temporada del Challenge Cocina Heroica y por tipo de desobstrucción, y resalta el periodo del challenge y los meses posteriores. Incluye indicadores de comparación año contra año y una tabla de datos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: graphics desk, sober, the brand's warmth only in its colours.
+   IDEA: the Cocina Heroica season card — yellow band, green ink, orange accent.
+   PICTURE: one large overlaid-years line chart, Jan–Dec, with challenge/post bands.
+   COLOUR and TYPE: yellow #FCC000 band, green #00542F ink, orange #F39200; Poppins.
+   LAYOUT: band with title + filters, KPI row, chart, table, notes. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f2219);--card:light-dark(#ffffff,#13291f);--ink:light-dark(#1c2a22,#eef3ee);--mut:light-dark(#5b5b55,#a9b8ad);--line:light-dark(#ece6d4,#264536);--band:light-dark(#FCC000,#1d3a2b);--bandInk:light-dark(#00542F,#FCC000);--g:light-dark(#00542F,#4cc38a);--o:#F39200;--gr:light-dark(#9C9480,#9c9480);--ch:light-dark(#ffe9a6,#4a3e12);--post:light-dark(#dcefdf,#173f2b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Poppins,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.fig{position:relative;min-height:420px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:var(--bandInk)}
+h1{font-size:clamp(26px,3.4vw,40px);line-height:1.08;margin:0 0 6px;font-weight:700;text-wrap:balance}
+.sub{margin:0 0 18px;max-width:70ch}
+.ctrl{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-end}
+.grp{display:flex;flex-direction:column;gap:6px}
+.grp>span{font-size:13px;font-weight:500}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.chip{font:inherit;font-size:14px;min-height:44px;padding:0 14px;border-radius:22px;border:2px solid currentColor;background:transparent;color:var(--bandInk);cursor:pointer}
+.seg button:not(.chip)[aria-pressed=true]{background:var(--bandInk);color:light-dark(#fff,#0f2219);border-color:var(--bandInk)}
+.chip{display:inline-flex;align-items:center;gap:8px}
+.chip i{width:22px;height:0;border-top:3px solid var(--c)}
+.chip{background:light-dark(#fff8dc,#13291f);color:var(--ink);border-color:var(--bandInk)}.chip[aria-pressed=false]{opacity:.4;text-decoration:line-through}
+select{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:10px;border:2px solid var(--bandInk);background:light-dark(#fff8dc,#13291f);color:var(--ink)}
+button:focus-visible,select:focus-visible{outline:3px solid var(--o);outline-offset:2px}
+.upd{font-size:13px;font-weight:500;margin:0 0 14px;opacity:.85}
+@media(max-width:600px){
+ header.band{padding:18px 14px 14px}
+ h1{font-size:22px;margin-bottom:4px}
+ .sub{display:none}
+ .upd{margin-bottom:10px}
+ .ctrl{flex-direction:column;align-items:stretch;gap:10px}
+ .seg{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -14px;padding:2px 14px}
+ .seg::-webkit-scrollbar{display:none}
+ .seg button{flex:none;scroll-snap-align:start;font-size:14px;padding:0 12px}
+ select{width:100%}
+}
+</style>
+<header class="band"><div class="wrap">
+  <h1>Desobstrucciones por mes en los polígonos del Challenge Cocina Heroica</h1>
+  <p class="upd">Datos al 25 de noviembre de 2026</p>
+  <p class="sub">Años superpuestos sobre el mismo eje de enero a diciembre. Elige una temporada para resaltar el periodo del challenge y los meses posteriores.</p>
+  <div class="ctrl">
+    <div class="grp"><span>Temporada / polígono</span><div class="seg" id="seas"></div></div>
+    <div class="grp"><span>Años</span><div class="seg" id="yrs"></div></div>
+    <div class="grp"><span>Tipo</span><select id="tipo"><option value="-1">Todos</option><option value="0">Red de alcantarillado</option><option value="1">Acometida</option></select></div>
+  </div>
+</div></header>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:22px}
+.k{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--card)}
+.k b{display:block;font-size:clamp(26px,3vw,34px);line-height:1.1;color:var(--g)}
+.k b.up{color:#c0392b}
+.k em{display:block;font-style:normal;font-weight:500;font-size:15px}
+.k small{color:var(--mut);font-size:13px;display:block}
+.k .t{font-size:14px;font-weight:500}
+.cap{margin:6px 10px 0;font-size:14px;color:var(--mut)}.cap b{color:var(--ink)}.sw{display:inline-block;width:14px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;border:1px solid var(--line)}
+.chart{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:8px 8px 4px}
+.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;box-shadow:0 6px 20px #0002;opacity:0;transition:opacity .12s;white-space:nowrap;z-index:2}
+.tip b{display:block;margin-bottom:2px}
+.stage{display:flex;flex-direction:column}
+.yt{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:2px}.yt span{font-size:13px;color:var(--mut)}.yt strong{display:block;font-size:clamp(22px,2.6vw,30px);line-height:1.15}
+#svg{touch-action:pan-y}
+@media(max-width:600px){
+ main.band{padding:14px 10px 28px}
+ .stage .chart{order:-1;margin-bottom:12px;padding:6px 4px 2px;border-radius:12px}
+ .fig{min-height:330px}
+ .cap{font-size:13px;margin:4px 8px 0}
+ .kpis{grid-template-columns:1fr 1fr;gap:10px;margin-bottom:0}
+ .k{padding:10px 12px;border-radius:12px}
+ .k b{font-size:24px}
+ .k em{font-size:13px}
+ .k small{font-size:12px}
+ .k.wide{grid-column:1/-1}
+ .tip{font-size:12px;padding:6px 10px}
+}
+.tip span{display:flex;gap:8px;align-items:center}.tip i{width:14px;border-top:3px solid var(--c)}
+</style>
+<main class="band"><div class="wrap">
+  <div class="stage"><div class="kpis" id="kpis"></div>
+  <div class="chart"><p class="cap" id="cap"></p><div class="fig" id="fig"><svg id="svg" role="img" aria-label="Gráfica de líneas de desobstrucciones por mes y año"></svg><div class="tip" id="tip"></div></div></div></div>
+
+<style>
+details{margin-top:22px;border:1px solid var(--line);border-radius:14px;padding:10px 16px;background:var(--card)}
+summary{cursor:pointer;font-weight:500;min-height:32px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td.na{color:var(--mut);font-style:italic}
+.notes{color:var(--mut);font-size:13px;margin-top:18px;max-width:100ch}
+.notes p{margin:4px 0}
+</style>
+  <details><summary>Ver tabla de datos</summary><div class="scroll"><table id="tbl"></table></div></details>
+  <div class="notes">
+    <p>Fuente: obs_challenge.xlsx — desobstrucciones de red y acometida en los polígonos Etapa 2025 II, 2026 I y 2026 II, contadas por fecha de inicio de avería.</p>
+    <p>El archivo no trae registros de abril a julio de 2026, y llega hasta el 25 de noviembre de 2026. Noviembre de 2026 es parcial: en los indicadores se compara con el 1–25 de noviembre de 2025.</p>
+    <p>Periodos del challenge: 2025 II, 1 sep – 22 oct 2025; 2026 I, junio 2026; 2026 II, sep – oct 2026. Los meses posteriores se comparan con los mismos meses del año anterior.</p>
+  </div>
+</div></main>
+
+<script>
+{
+const D = [[0,2024,1,0,0,4,4],[0,2024,1,0,1,1,0],[0,2024,2,0,0,4,4],[0,2024,2,0,1,5,5],[0,2024,2,1,0,1,1],[0,2024,3,0,0,1,1],[0,2024,3,0,1,2,1],[0,2024,3,1,0,1,0],[0,2024,3,1,1,3,3],[0,2024,4,0,1,1,1],[0,2024,5,0,0,1,1],[0,2024,5,0,1,4,3],[0,2024,6,0,0,1,1],[0,2024,6,0,1,2,2],[0,2024,6,1,1,1,1],[0,2024,7,0,0,1,1],[0,2024,7,0,1,5,5],[0,2024,7,1,1,3,3],[0,2024,8,0,0,1,1],[0,2024,8,0,1,1,1],[0,2024,8,1,1,1,1],[0,2024,9,0,0,4,4],[0,2024,9,0,1,3,3],[0,2024,9,1,0,1,1],[0,2024,9,1,1,1,1],[0,2024,10,0,1,1,0],[0,2024,10,1,0,1,1],[0,2024,10,1,1,3,3],[0,2024,11,0,0,3,2],[0,2024,11,1,0,1,1],[0,2024,11,1,1,2,2],[0,2024,12,0,0,5,1],[0,2024,12,0,1,4,1],[0,2025,1,0,0,4,3],[0,2025,1,0,1,4,4],[0,2025,1,1,0,3,2],[0,2025,1,1,1,4,3],[0,2025,2,0,0,2,2],[0,2025,2,0,1,1,1],[0,2025,2,1,0,1,1],[0,2025,3,0,0,2,1],[0,2025,3,1,1,1,0],[0,2025,4,0,0,2,2],[0,2025,4,0,1,2,1],[0,2025,4,1,0,1,1],[0,2025,5,0,0,2,1],[0,2025,5,0,1,3,3],[0,2025,5,1,0,1,1],[0,2025,5,1,1,1,1],[0,2025,6,0,0,1,1],[0,2025,6,0,1,4,4],[0,2025,6,1,0,2,2],[0,2025,6,1,1,1,1],[0,2025,7,0,0,3,3],[0,2025,7,0,1,4,4],[0,2025,8,0,0,1,1],[0,2025,8,0,1,1,1],[0,2025,9,0,0,1,1],[0,2025,9,0,1,3,2],[0,2025,10,0,1,1,0],[0,2025,11,0,0,1,1],[0,2025,11,0,1,2,2],[0,2025,12,0,0,1,1],[0,2025,12,0,1,2,2],[0,2025,12,1,0,5,4],[0,2025,12,1,1,1,1],[0,2026,1,0,0,2,2],[0,2026,1,0,1,2,2],[0,2026,2,0,0,5,5],[0,2026,2,0,1,2,2],[0,2026,3,0,1,1,1],[0,2026,8,0,0,3,3],[0,2026,8,0,1,1,1],[0,2026,9,0,0,1,0],[0,2026,9,0,1,5,4],[0,2026,10,0,1,3,3],[0,2026,11,0,1,1,1],[1,2024,1,1,0,2,2],[1,2024,2,0,1,2,2],[1,2024,3,0,0,1,1],[1,2024,3,0,1,1,1],[1,2024,3,1,1,1,1],[1,2024,4,0,1,1,1],[1,2024,4,1,1,1,1],[1,2024,5,0,1,1,1],[1,2024,6,0,0,3,3],[1,2024,6,0,1,1,0],[1,2024,7,0,0,2,2],[1,2024,7,0,1,2,2],[1,2024,8,0,0,2,2],[1,2024,8,0,1,2,2],[1,2024,8,1,1,1,1],[1,2024,9,0,0,2,2],[1,2024,10,0,0,2,2],[1,2024,11,0,0,1,1],[1,2024,11,0,1,2,1],[1,2024,11,1,0,1,1],[1,2024,11,1,1,1,1],[1,2024,12,0,1,2,1],[1,2024,12,1,1,2,2],[1,2025,1,0,0,4,3],[1,2025,1,0,1,2,2],[1,2025,1,1,0,1,1],[1,2025,2,0,1,2,2],[1,2025,3,0,0,1,0],[1,2025,3,0,1,2,1],[1,2025,3,1,0,1,1],[1,2025,4,0,1,2,2],[1,2025,5,0,0,6,3],[1,2025,5,0,1,2,2],[1,2025,5,1,0,2,1],[1,2025,5,1,1,2,2],[1,2025,6,0,0,1,1],[1,2025,6,0,1,1,1],[1,2025,6,1,0,1,0],[1,2025,7,0,0,5,2],[1,2025,7,0,1,3,3],[1,2025,8,0,1,2,2],[1,2025,9,0,0,2,2],[1,2025,9,0,1,3,1],[1,2025,10,0,0,3,2],[1,2025,10,0,1,3,3],[1,2025,11,0,0,4,2],[1,2025,11,0,1,2,1],[1,2025,11,1,0,2,2],[1,2025,12,0,0,1,1],[1,2025,12,0,1,4,4],[1,2025,12,1,0,2,1],[1,2025,12,1,1,2,2],[1,2026,1,0,0,2,2],[1,2026,1,0,1,1,1],[1,2026,1,1,0,3,3],[1,2026,2,0,0,1,1],[1,2026,2,0,1,3,2],[1,2026,3,0,1,3,3],[1,2026,8,0,0,1,1],[1,2026,9,0,1,1,0],[1,2026,10,0,0,1,1],[2,2024,1,0,0,2,1],[2,2024,1,0,1,2,0],[2,2024,2,0,1,4,4],[2,2024,2,1,1,1,0],[2,2024,3,0,0,4,3],[2,2024,3,0,1,1,1],[2,2024,3,1,1,1,1],[2,2024,4,0,0,1,0],[2,2024,4,0,1,1,1],[2,2024,4,1,0,1,1],[2,2024,5,0,1,1,1],[2,2024,5,1,1,2,2],[2,2024,6,0,1,2,1],[2,2024,7,0,0,2,2],[2,2024,7,0,1,4,4],[2,2024,7,1,0,1,1],[2,2024,8,0,0,1,1],[2,2024,8,0,1,2,2],[2,2024,8,1,1,3,3],[2,2024,9,0,0,4,4],[2,2024,9,1,0,1,1],[2,2024,10,0,1,2,1],[2,2024,10,1,1,1,1],[2,2024,11,0,0,2,2],[2,2024,12,0,0,2,2],[2,2025,1,1,0,1,1],[2,2025,2,0,0,7,5],[2,2025,2,0,1,3,3],[2,2025,2,1,0,1,1],[2,2025,2,1,1,1,1],[2,2025,3,0,0,5,3],[2,2025,3,0,1,2,2],[2,2025,4,0,0,1,1],[2,2025,4,0,1,4,3],[2,2025,4,1,0,1,1],[2,2025,5,0,0,2,1],[2,2025,5,0,1,2,2],[2,2025,6,0,0,2,2],[2,2025,6,0,1,6,4],[2,2025,6,1,1,1,1],[2,2025,7,0,0,1,1],[2,2025,7,0,1,7,6],[2,2025,8,0,0,1,1],[2,2025,8,0,1,3,3],[2,2025,9,0,0,5,4],[2,2025,9,0,1,2,1],[2,2025,10,0,1,3,3],[2,2025,11,0,1,4,4],[2,2025,11,1,0,1,1],[2,2025,11,1,1,1,0],[2,2025,12,0,0,7,7],[2,2025,12,0,1,1,1],[2,2025,12,1,0,1,1],[2,2025,12,1,1,1,0],[2,2026,1,0,0,6,6],[2,2026,1,0,1,2,2],[2,2026,1,1,0,1,1],[2,2026,1,1,1,1,1],[2,2026,2,0,0,1,0],[2,2026,2,0,1,1,1],[2,2026,3,0,0,1,0],[2,2026,3,0,1,5,4],[2,2026,8,0,0,3,1],[2,2026,8,0,1,4,3],[2,2026,9,0,0,2,2],[2,2026,9,0,1,1,1],[2,2026,10,0,1,2,2],[2,2026,11,0,0,1,1],[2,2026,11,0,1,2,2]]; // [polígono, año, mes, tipo(0 red,1 acometida), sector(0 gastro,1 otros), n, n_dia<=25]
+const MES = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+const YEARS = [{y:2024,c:"var(--gr)",dash:"2 5"},{y:2025,c:"var(--o)",dash:"8 5"},{y:2026,c:"var(--g)",dash:""}];
+const SEAS = [
+  {id:"p",lab:"2025 II · Piloto",pol:[0],ch:[[2025,9],[2025,10]],post:[[2025,11],[2025,12],[2026,1],[2026,2],[2026,3]],chTxt:"sep–oct 2025",postTxt:"nov 2025 – mar 2026"},
+  {id:"a",lab:"2026 I",pol:[1],ch:[[2026,6]],post:[[2026,7],[2026,8],[2026,9],[2026,10],[2026,11]],chTxt:"jun 2026",postTxt:"jul – nov 2026"},
+  {id:"b",lab:"2026 II",pol:[2],ch:[[2026,9],[2026,10]],post:[[2026,11]],chTxt:"sep–oct 2026",postTxt:"nov 2026"},
+  {id:"t",lab:"Todos los polígonos",pol:[0,1,2],ch:[],post:[]}
+];
+const noData = (y,m) => (y===2026 && m>=4 && m<=7) || (y===2026 && m===12);
+const partial = (y,m) => y===2026 && m===11;
+let st = {s:"p", ys:new Set([2024,2025,2026]), t:-1, g:-1};
+try{const sv=JSON.parse(localStorage.getItem("ch-obs")||"null"); if(sv){st.s=sv.s||"p";st.ys=new Set(sv.ys||[2024,2025,2026]);st.t=sv.t??-1;}}catch(e){}
+const save=()=>{try{localStorage.setItem("ch-obs",JSON.stringify({s:st.s,ys:[...st.ys],t:st.t,g:st.g}))}catch(e){}};
+
+const season = () => SEAS.find(s=>s.id===st.s);
+function cnt(y,m,d25){
+  const S=season(); let n=0;
+  for(const r of D){ if(r[1]===y && r[2]===m && S.pol.includes(r[0]) && (st.t<0||r[3]===st.t) && (st.g<0||r[4]===st.g)) n+= d25? r[6] : r[5]; }
+  return n;
+}
+const val = (y,m) => noData(y,m) ? null : cnt(y,m,false);
+const pct = (a,b) => a ? ((b-a)/a*100) : null;
+const fmtP = p => p===null ? "—" : (p>0?"+":"−")+Math.abs(Math.round(p))+" %";
+
+// controles
+const seas=document.getElementById("seas"), yrs=document.getElementById("yrs");
+seas.innerHTML = SEAS.map(s=>`<button type="button" data-s="${s.id}">${s.lab}</button>`).join("");
+yrs.innerHTML = YEARS.map(o=>`<button type="button" class="chip" data-y="${o.y}" style="--c:${o.c}"><i style="border-top-style:${o.dash?'dashed':'solid'}"></i>${o.y}</button>`).join("");
+seas.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.s=b.dataset.s;render()});
+yrs.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const y=+b.dataset.y;if(st.ys.has(y)&&st.ys.size>1)st.ys.delete(y);else st.ys.add(y);render()});
+const tipo=document.getElementById("tipo");
+tipo.addEventListener("change",()=>{st.t=+tipo.value;render()});
+
+function kpis(){
+  const S=season(), out=[];
+  if(S.post.length){
+    let a=0,b=0,used=[];
+    for(const [y,m] of S.post){ if(noData(y,m)) continue; const p=partial(y,m); a+=cnt(y-1,m,p); b+=cnt(y,m,p); used.push(MES[m-1].toLowerCase()); }
+    const p=pct(a,b);
+    out.push(`<div class="k"><span class="t">Meses posteriores con datos</span><b class="${p>0?'up':''}">${fmtP(p)}</b><em>${a} → ${b} eventos</em><small>${S.postTxt} vs. mismos meses del año anterior (${used.join(", ")})</small></div>`);
+    let ca=0,cb=0; for(const [y,m] of S.ch){ if(noData(y,m)) continue; ca+=cnt(y-1,m); cb+=cnt(y,m); }
+    const cp=pct(ca,cb), hasCh=S.ch.some(([y,m])=>!noData(y,m));
+    out.push(`<div class="k"><span class="t">Durante el challenge</span><b class="${cp>0?'up':''}">${hasCh? fmtP(cp) : "sin datos"}</b>${hasCh?`<em>${ca} → ${cb} eventos</em>`:""}<small>${S.chTxt} vs. mismos meses del año anterior</small></div>`);
+  }
+  const yt=YEARS.filter(o=>st.ys.has(o.y)).map(o=>{ let n=0; for(let m=1;m<=12;m++){const v=val(o.y,m); if(v!==null) n+=v;}
+    return `<div><span>${o.y}${o.y===2026?"*":""}</span><strong style="color:${o.c}">${n}</strong></div>`; }).join("");
+  out.push(`<div class="k wide"><span class="t">Total de eventos por año</span><div class="yt">${yt}</div><small>*2026: ene–mar y ago–25 nov (sin datos abr–jul)</small></div>`);
+  document.getElementById("kpis").innerHTML=out.join("");
+}
+
+function table(){
+  const ys=YEARS.filter(o=>st.ys.has(o.y));
+  let h=`<thead><tr><th>Mes</th>${ys.map(o=>`<th>${o.y}</th>`).join("")}</tr></thead><tbody>`;
+  for(let m=1;m<=12;m++){ h+=`<tr><td>${MES[m-1]}</td>${ys.map(o=>{const v=val(o.y,m);return v===null?`<td class="na">sin datos</td>`:`<td>${v}${partial(o.y,m)?"*":""}</td>`}).join("")}</tr>`; }
+  document.getElementById("tbl").innerHTML=h+"</tbody>";
+}
+
+const svg=document.getElementById("svg"), fig=document.getElementById("fig"), tip=document.getElementById("tip");
+let geo=null;
+function draw(){
+  const W=svg.clientWidth, H=svg.clientHeight; if(!W) return;
+  const narrow=W<520, S=season();
+  const m={l:narrow?30:44,r:narrow?14:56,t:34,b:36}, iw=W-m.l-m.r, ih=H-m.t-m.b;
+  const ys=YEARS.filter(o=>st.ys.has(o.y));
+  const series=ys.map(o=>({...o,v:Array.from({length:12},(_,i)=>val(o.y,i+1))}));
+  let mx=Math.max(4,...series.flatMap(s=>s.v.filter(v=>v!==null)));
+  const step=mx>20?5:mx>10?2:1; mx=Math.ceil(mx*1.12/step)*step;
+  const X=i=>m.l+iw*(i+0.5)/12, Y=v=>m.t+ih-(v/mx)*ih;
+  let g="";
+  // bandas
+  const bandMonths=(list,yrSel)=>list.map(([y,mm])=>mm);
+  const bands=[];
+  for(const [y,mm] of S.ch) bands.push({mm,cls:"var(--ch)",k:"ch"});
+  for(const [y,mm] of S.post) bands.push({mm,cls:"var(--post)",k:"post"});
+  for(const b of bands) g+=`<rect x="${m.l+iw*(b.mm-1)/12}" y="${m.t}" width="${iw/12+0.5}" height="${ih}" style="fill:${b.cls}"/>`;
+  const runs=k=>{const ms=bands.filter(b=>b.k===k).map(b=>b.mm).sort((a,b)=>a-b);const r=[];for(const x of ms){const l=r[r.length-1];if(l&&x===l[1]+1)l[1]=x;else r.push([x,x])}return r};
+  for(const [k,txt] of [["ch",narrow?"Challenge":"Challenge "+(S.chTxt||"")],["post",narrow?"Posteriores":"Meses posteriores"]])
+    if(!narrow) for(const [a,b] of runs(k)){ const cx=m.l+iw*((a-1+b)/2)/12, w=iw*(b-a+1)/12; const t= w<(narrow?70:150)? (k==="ch"?"Challenge":"Post.") : txt;
+      g+=`<text x="${cx}" y="${m.t-10}" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--bandInk)">${t}</text>`; }
+  // rejilla
+  for(let v=0;v<=mx;v+=step){ g+=`<line x1="${m.l}" x2="${m.l+iw}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/>`;
+    g+=`<text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end" font-size="12" style="fill:var(--mut)">${v}</text>`; }
+  for(let i=0;i<12;i++) g+=`<text x="${X(i)}" y="${H-12}" text-anchor="middle" font-size="12" style="fill:var(--mut)">${narrow?MES[i][0]:MES[i]}</text>`;
+  if(st.ys.has(2026)) g+=`<text x="${(X(3)+X(6))/2}" dy="0" y="${m.t+18}" text-anchor="middle" font-size="12" font-style="italic" style="fill:var(--mut)">sin datos 2026</text>`;
+  // líneas
+  const ends=[];
+  for(const s of series){
+    let d="",pen=false; s.v.forEach((v,i)=>{ if(v===null){pen=false;return} d+=(pen?"L":"M")+X(i)+","+Y(v); pen=true; });
+    g+=`<path d="${d}" fill="none" style="stroke:${s.c}" stroke-width="${s.y===2026?3.2:2.4}" stroke-dasharray="${s.dash}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    s.v.forEach((v,i)=>{ if(v===null) return; const part=partial(s.y,i+1);
+      g+=`<circle cx="${X(i)}" cy="${Y(v)}" r="${s.y===2026?5:4}" style="fill:${part||s.y!==2026?'var(--card)':s.c};stroke:${s.c}" stroke-width="2.4"/>`; });
+    let li=-1; s.v.forEach((v,i)=>{if(v!==null)li=i});
+    if(li>=0) ends.push({x:X(li)+9,y:Y(s.v[li])+4,c:s.c,t:s.y});
+  }
+  if(!narrow){ ends.sort((a,b)=>a.y-b.y); for(let k=1;k<ends.length;k++) if(Math.abs(ends[k].x-ends[k-1].x)<40 && ends[k].y-ends[k-1].y<14) ends[k].y=ends[k-1].y+14;
+    for(const e of ends) g+=`<text x="${e.x}" y="${e.y}" font-size="12" font-weight="700" style="fill:${e.c}">${e.t}</text>`; }
+  g+=`<line id="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t+ih}" style="stroke:var(--mut)" stroke-dasharray="3 3" opacity="0"/>`;
+  g+=`<rect id="hit" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/>`;
+  svg.innerHTML=g; geo={m,iw,ih,X,series,W};
+}
+function hover(e){
+  if(!geo) return; const r=svg.getBoundingClientRect(), x=e.clientX-r.left;
+  const i=Math.max(0,Math.min(11,Math.floor((x-geo.m.l)/geo.iw*12)));
+  const xh=svg.querySelector("#xh"); xh.setAttribute("x1",geo.X(i)); xh.setAttribute("x2",geo.X(i)); xh.setAttribute("opacity",1);
+  const S=season(), inCh=S.ch.find(([y,m])=>m===i+1), inPost=S.post.find(([y,m])=>m===i+1);
+  const tag= inCh?` · challenge ${inCh[0]}`: inPost?` · posterior (${inPost[0]})`:"";
+  tip.innerHTML=`<b>${MES[i]}${tag}</b>`+geo.series.map(s=>{const v=s.v[i];return `<span style="--c:${s.c}"><i></i>${s.y}: ${v===null?"sin datos":v+(partial(s.y,i+1)?" (1–25 nov)":"")}</span>`}).join("");
+  tip.style.opacity=1; const tw=tip.offsetWidth; let lx=geo.X(i)+14; if(lx+tw>geo.W) lx=geo.X(i)-tw-14; if(lx<4) lx=4;
+  tip.style.left=lx+"px"; tip.style.top=(geo.m.t+6)+"px";
+}
+svg.addEventListener("pointermove",hover);
+svg.addEventListener("pointerdown",hover);
+svg.addEventListener("pointerleave",()=>{tip.style.opacity=0;const xh=svg.querySelector("#xh");if(xh)xh.setAttribute("opacity",0)});
+
+function render(){
+  for(const b of seas.children) b.setAttribute("aria-pressed",b.dataset.s===st.s);
+  for(const b of yrs.children) b.setAttribute("aria-pressed",st.ys.has(+b.dataset.y));
+  tipo.value=st.t;
+  const S=season(), cap=document.getElementById("cap");
+  cap.innerHTML = (S.id==="t"?"":"<span class=\"sw\" style=\"background:var(--ch)\"></span> challenge &nbsp; <span class=\"sw\" style=\"background:var(--post)\"></span> meses posteriores. ") + (S.id==="p" ? "Cómo leerla: en <b>sep–dic</b> se compara <b>2025</b> (año del piloto) con 2024; en <b>ene–mar</b>, <b>2026</b> con 2025."
+    : S.id==="t" ? "Suma de los tres polígonos. Elige una temporada para resaltar su periodo."
+    : "Cómo leerla: compara la línea de <b>2026</b> con la de <b>2025</b> en las franjas resaltadas.");
+  kpis(); table(); draw(); save();
+}
+const ro=new ResizeObserver(draw); ro.observe(svg);
+render();
+}
+</script>
+</body>
+</html>
