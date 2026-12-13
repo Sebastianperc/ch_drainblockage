@@ -144,6 +144,7 @@ select{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:
   <p class="lead">Los dos mapas muestran la misma área en los mismos meses: a la izquierda el año anterior al challenge, a la derecha después. Cada círculo es un predio, y su tamaño indica cuántas desobstrucciones tuvo en ese periodo. Toca un círculo para ver las fechas.</p>
   <div class="mapbar">
     <div class="seg" id="win"><button type="button" data-w="post" aria-pressed="true">Meses posteriores</button><button type="button" data-w="ch" aria-pressed="false">Durante el challenge</button></div>
+    <div class="seg" id="base" aria-label="Mapa base"><button type="button" data-b="calles" aria-pressed="true">Calles</button><button type="button" data-b="satelite" aria-pressed="false">Satélite</button></div>
   </div>
   <div class="maps">
     <div class="mp"><header><b id="mA_t"></b><span id="mA_s"></span></header><div class="map" id="mapA"></div></div>
@@ -273,8 +274,8 @@ const pct = (a,b) => a ? (b-a)/a*100 : null;
 const per = (list) => { if(!list.length) return ""; const [y0,m0]=list[0],[y1,m1]=list[list.length-1];
   return list.length===1 ? `${mes(m0)} ${y0}` : (y0===y1 ? `${mes(m0)}–${mes(m1)} ${y0}` : `${mes(m0)} ${y0} – ${mes(m1)} ${y1}`); };
 
-let st = {a:0, t:-1, w:"post", ys:[2024,2025,2026]};
-try{const sv=JSON.parse(localStorage.getItem("ch-obs2")||"null"); if(sv){st.a=[0,1,2].includes(sv.a)?sv.a:0; st.t=[-1,0,1].includes(sv.t)?sv.t:-1; st.w=sv.w==="ch"?"ch":"post"; if(Array.isArray(sv.ys)){const v=sv.ys.filter(y=>[2024,2025,2026].includes(y)); if(v.length) st.ys=v;}}}catch(e){}
+let st = {a:0, t:-1, w:"post", ys:[2024,2025,2026], b:"calles"};
+try{const sv=JSON.parse(localStorage.getItem("ch-obs2")||"null"); if(sv){st.a=[0,1,2].includes(sv.a)?sv.a:0; st.t=[-1,0,1].includes(sv.t)?sv.t:-1; st.w=sv.w==="ch"?"ch":"post"; st.b=sv.b==="satelite"?"satelite":"calles"; if(Array.isArray(sv.ys)){const v=sv.ys.filter(y=>[2024,2025,2026].includes(y)); if(v.length) st.ys=v;}}}catch(e){}
 const save=()=>{try{localStorage.setItem("ch-obs2",JSON.stringify(st))}catch(e){}};
 
 const evs = (a,y,m,cut) => EV.filter(r=>r[0]===a && r[3]===y && r[4]===m && (st.t<0||r[6]===st.t) && (!cut||r[5]<=25));
@@ -307,6 +308,7 @@ tipo.addEventListener("change",()=>{st.t=+tipo.value;render(false)});
 document.getElementById("legend").addEventListener("click",e=>{const b=e.target.closest(".ychip");if(!b)return;const y=+b.dataset.y;
   if(st.ys.includes(y)){ if(st.ys.length>1) st.ys=st.ys.filter(v=>v!==y); } else st.ys=[...st.ys,y].sort();
   caption(); table(); draw(true); save();});
+document.getElementById("base").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.b=b.dataset.b;setBase(st.b);save();});
 win.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.w=b.dataset.w;render(false)});
 
 function areaCard(){
@@ -441,17 +443,29 @@ function solidez(){
 
 // ── mapas
 let mapA=null,mapB=null,layA=null,layB=null,poly=null,polyB=null,sync=false,tileFails=0;
+const BASES={
+  calles:{url:"https://tile.openstreetmap.org/{z}/{x}/{y}.png",o:{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}},
+  satelite:{url:"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",o:{maxZoom:20,maxNativeZoom:19,attribution:'Imágenes © Esri, Maxar, Earthstar Geographics'}}
+};
 function makeMap(id){
-  const mp=L.map(id,{zoomControl:true,scrollWheelZoom:false,dragging:!L.Browser.mobile,tap:false,attributionControl:true});
-  const t=L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{maxZoom:20,subdomains:"abcd",attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>'});
-  t.on("tileerror",()=>{ if(++tileFails>4) document.getElementById("tilenote").hidden=false; });
-  t.addTo(mp); return mp;
+  const mp=L.map(id,{zoomControl:true,scrollWheelZoom:false,dragging:!L.Browser.mobile,tap:false,attributionControl:true,maxZoom:19});
+  mp.attributionControl.setPrefix(false);
+  return mp;
+}
+let baseA=null,baseB=null;
+function setBase(k){
+  if(!mapA) return;
+  for(const l of [baseA,baseB]) if(l) l.remove();
+  const mk=()=>{ const t=L.tileLayer(BASES[k].url,BASES[k].o); t.on("tileerror",()=>{ if(++tileFails>4) document.getElementById("tilenote").hidden=false; }); return t; };
+  baseA=mk().addTo(mapA); baseB=mk().addTo(mapB); baseA.bringToBack(); baseB.bringToBack();
+  for(const x of document.querySelectorAll("#base button")) x.setAttribute("aria-pressed",x.dataset.b===k);
 }
 function initMaps(){
   if(typeof L==="undefined"){ document.getElementById("tilenote").hidden=false; document.getElementById("tilenote").textContent="El mapa no pudo cargar en esta vista."; return; }
   mapA=makeMap("mapA"); mapB=makeMap("mapB");
   const link=(a,b)=>a.on("moveend",()=>{ if(sync) return; sync=true; b.setView(a.getCenter(),a.getZoom(),{animate:false}); setTimeout(()=>{sync=false},0); });
   link(mapA,mapB); link(mapB,mapA);
+  setBase(st.b);
 }
 const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 function pts(list,yearShift,color){
