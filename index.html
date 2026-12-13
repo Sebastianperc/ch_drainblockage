@@ -4,23 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Desobstrucciones por temporada · Cocina Heroica</title>
-<meta name="claude:search" content="Gráfica interactiva de desobstrucciones de alcantarillado por mes, con los años 2024, 2025 y 2026 superpuestos sobre el mismo eje de enero a diciembre. Se filtra por temporada del Challenge Cocina Heroica y por tipo de desobstrucción, y resalta el periodo del challenge y los meses posteriores. Incluye indicadores de comparación año contra año y una tabla de datos.">
+<meta name="claude:search" content="Página interactiva que muestra las desobstrucciones de alcantarillado en cada área intervenida por el Challenge Cocina Heroica, temporada por temporada. Tiene una gráfica de líneas con los años superpuestos, un mapa antes y después con la ubicación de cada evento, una prueba estadística del cambio y una explicación de la metodología. Funciona como un tablero de seguimiento y una ficha técnica.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <style>
-/* VOICE: graphics desk, sober, the brand's warmth only in its colours.
-   IDEA: the Cocina Heroica season card — yellow band, green ink, orange accent.
-   PICTURE: one large overlaid-years line chart, Jan–Dec, with challenge/post bands.
-   COLOUR and TYPE: yellow #FCC000 band, green #00542F ink, orange #F39200; Poppins.
-   LAYOUT: band with title + filters, KPI row, chart, table, notes. */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f2219);--card:light-dark(#ffffff,#13291f);--ink:light-dark(#1c2a22,#eef3ee);--mut:light-dark(#5b5b55,#a9b8ad);--line:light-dark(#ece6d4,#264536);--band:light-dark(#FCC000,#1d3a2b);--bandInk:light-dark(#00542F,#FCC000);--g:light-dark(#00542F,#4cc38a);--o:#F39200;--gr:light-dark(#9C9480,#9c9480);--ch:light-dark(#ffe9a6,#4a3e12);--post:light-dark(#dcefdf,#173f2b)}
+/* VOICE: graphics desk with a teacher's patience — the finding first, then how we know it.
+   IDEA: the Cocina Heroica season card: yellow band, green ink, orange for "before".
+   PICTURE: overlaid-years line chart + a before/after map pair of the intervened area.
+   COLOUR and TYPE: yellow #FCC000 band, green #00542F, orange #F39200; Poppins.
+   LAYOUT: band with area selector → area card + KPIs → chart → maps → solidez → método. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f2219);--card:light-dark(#ffffff,#13291f);--soft:light-dark(#fffaea,#163023);--ink:light-dark(#1c2a22,#eef3ee);--mut:light-dark(#5b5b55,#a9b8ad);--line:light-dark(#ece6d4,#264536);--band:light-dark(#FCC000,#1d3a2b);--bandInk:light-dark(#00542F,#FCC000);--g:light-dark(#00542F,#4cc38a);--o:#F39200;--gr:light-dark(#9C9480,#9c9480);--ch:light-dark(#ffe9a6,#4a3e12);--post:light-dark(#dcefdf,#173f2b);--bad:light-dark(#b03a2e,#ff8a7a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Poppins,system-ui,sans-serif;overflow-x:clip}
 .band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
-.fig{position:relative;min-height:420px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+h2{font-size:clamp(21px,2.4vw,28px);line-height:1.15;margin:0 0 6px;color:var(--g);text-wrap:balance}
+.lead{margin:0 0 16px;color:var(--mut);max-width:75ch}
+.fig{position:relative;min-height:400px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .scroll{overflow-x:auto}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--o);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -28,224 +32,469 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Poppins,syste
 
 <style>
 header{background:var(--band);color:var(--bandInk)}
-h1{font-size:clamp(26px,3.4vw,40px);line-height:1.08;margin:0 0 6px;font-weight:700;text-wrap:balance}
-.sub{margin:0 0 18px;max-width:70ch}
+h1{font-size:clamp(24px,3.3vw,40px);line-height:1.08;margin:0 0 6px;font-weight:700;text-wrap:balance}
+.upd{font-size:13px;font-weight:500;margin:0 0 10px;opacity:.85}
+.sub{margin:0 0 18px;max-width:72ch}
 .ctrl{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-end}
 .grp{display:flex;flex-direction:column;gap:6px}
 .grp>span{font-size:13px;font-weight:500}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
-.seg button,.chip{font:inherit;font-size:14px;min-height:44px;padding:0 14px;border-radius:22px;border:2px solid currentColor;background:transparent;color:var(--bandInk);cursor:pointer}
-.seg button:not(.chip)[aria-pressed=true]{background:var(--bandInk);color:light-dark(#fff,#0f2219);border-color:var(--bandInk)}
-.chip{display:inline-flex;align-items:center;gap:8px}
+.seg button{font:inherit;font-size:14px;min-height:44px;padding:0 14px;border-radius:22px;border:2px solid var(--bandInk);background:transparent;color:var(--bandInk);cursor:pointer;text-align:left;line-height:1.2}
+.seg button small{display:block;font-size:11.5px;opacity:.85}
+.seg button[aria-pressed=true]{background:var(--bandInk);color:light-dark(#fff,#0f2219)}
+.chip{display:inline-flex;align-items:center;gap:8px;background:light-dark(#fff8dc,#13291f)!important;color:var(--ink)!important}
 .chip i{width:22px;height:0;border-top:3px solid var(--c)}
-.chip{background:light-dark(#fff8dc,#13291f);color:var(--ink);border-color:var(--bandInk)}.chip[aria-pressed=false]{opacity:.4;text-decoration:line-through}
+.chip[aria-pressed=false]{opacity:.4;text-decoration:line-through}
 select{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:10px;border:2px solid var(--bandInk);background:light-dark(#fff8dc,#13291f);color:var(--ink)}
-button:focus-visible,select:focus-visible{outline:3px solid var(--o);outline-offset:2px}
-.upd{font-size:13px;font-weight:500;margin:0 0 14px;opacity:.85}
 @media(max-width:600px){
  header.band{padding:18px 14px 14px}
- h1{font-size:22px;margin-bottom:4px}
+ h1{font-size:22px}
  .sub{display:none}
- .upd{margin-bottom:10px}
  .ctrl{flex-direction:column;align-items:stretch;gap:10px}
  .seg{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -14px;padding:2px 14px}
  .seg::-webkit-scrollbar{display:none}
- .seg button{flex:none;scroll-snap-align:start;font-size:14px;padding:0 12px}
+ .seg button{flex:none;scroll-snap-align:start}
  select{width:100%}
 }
 </style>
 <header class="band"><div class="wrap">
-  <h1>Desobstrucciones por mes en los polígonos del Challenge Cocina Heroica</h1>
-  <p class="upd">Datos al 25 de noviembre de 2026</p>
-  <p class="sub">Años superpuestos sobre el mismo eje de enero a diciembre. Elige una temporada para resaltar el periodo del challenge y los meses posteriores.</p>
+  <h1>Desobstrucciones en las áreas intervenidas por el Challenge Cocina Heroica</h1>
+  <p class="upd">Datos del 1 de enero de 2024 al 25 de noviembre de 2026</p>
+  <p class="sub">Cada temporada se analiza por separado, en su propia área intervenida. Compara mes a mes con el año anterior, ubica en el mapa dónde ocurrió cada evento y revisa qué tan sólido es el resultado.</p>
   <div class="ctrl">
-    <div class="grp"><span>Temporada / polígono</span><div class="seg" id="seas"></div></div>
-    <div class="grp"><span>Años</span><div class="seg" id="yrs"></div></div>
-    <div class="grp"><span>Tipo</span><select id="tipo"><option value="-1">Todos</option><option value="0">Red de alcantarillado</option><option value="1">Acometida</option></select></div>
+    <div class="grp"><span>Temporada / área intervenida</span><div class="seg" id="seas"></div></div>
+    <div class="grp"><span>Tipo de desobstrucción</span><select id="tipo"><option value="-1">Todas</option><option value="0">Red de alcantarillado</option><option value="1">Acometida</option></select></div>
   </div>
 </div></header>
 
 <style>
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:22px}
+.area{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);gap:18px;align-items:start;margin-bottom:22px}
+.acard{background:var(--soft);border-radius:16px;padding:16px 18px;border:1px solid var(--line)}
+.acard h2{margin-bottom:2px}
+.acard p{margin:4px 0;font-size:14.5px}
+.acard dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:10px 0 0;font-size:14px}
+.acard dt{color:var(--mut)}.acard dd{margin:0;font-weight:500}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
 .k{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--card)}
+.k .t{font-size:14px;font-weight:500;display:block}
 .k b{display:block;font-size:clamp(26px,3vw,34px);line-height:1.1;color:var(--g)}
-.k b.up{color:#c0392b}
+.k b.up{color:var(--bad)}
 .k em{display:block;font-style:normal;font-weight:500;font-size:15px}
 .k small{color:var(--mut);font-size:13px;display:block}
-.k .t{font-size:14px;font-weight:500}
-.cap{margin:6px 10px 0;font-size:14px;color:var(--mut)}.cap b{color:var(--ink)}.sw{display:inline-block;width:14px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;border:1px solid var(--line)}
-.chart{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:8px 8px 4px}
-.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;box-shadow:0 6px 20px #0002;opacity:0;transition:opacity .12s;white-space:nowrap;z-index:2}
-.tip b{display:block;margin-bottom:2px}
-.stage{display:flex;flex-direction:column}
-.yt{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:2px}.yt span{font-size:13px;color:var(--mut)}.yt strong{display:block;font-size:clamp(22px,2.6vw,30px);line-height:1.15}
-#svg{touch-action:pan-y}
-@media(max-width:600px){
- main.band{padding:14px 10px 28px}
- .stage .chart{order:-1;margin-bottom:12px;padding:6px 4px 2px;border-radius:12px}
- .fig{min-height:330px}
- .cap{font-size:13px;margin:4px 8px 0}
- .kpis{grid-template-columns:1fr 1fr;gap:10px;margin-bottom:0}
- .k{padding:10px 12px;border-radius:12px}
- .k b{font-size:24px}
- .k em{font-size:13px}
- .k small{font-size:12px}
- .k.wide{grid-column:1/-1}
- .tip{font-size:12px;padding:6px 10px}
-}
-.tip span{display:flex;gap:8px;align-items:center}.tip i{width:14px;border-top:3px solid var(--c)}
+.yt{display:flex;flex-wrap:wrap;gap:4px 18px}.yt span{font-size:13px;color:var(--mut)}.yt strong{display:block;font-size:clamp(22px,2.6vw,28px);line-height:1.15}
+@media(max-width:760px){.area{grid-template-columns:1fr}}
+@media(max-width:600px){main .band,main.band{padding:14px 10px}.kpis{grid-template-columns:1fr 1fr;gap:10px}.k{padding:10px 12px}.k b{font-size:24px}.k.wide{grid-column:1/-1}}
 </style>
-<main class="band"><div class="wrap">
-  <div class="stage"><div class="kpis" id="kpis"></div>
-  <div class="chart"><p class="cap" id="cap"></p><div class="fig" id="fig"><svg id="svg" role="img" aria-label="Gráfica de líneas de desobstrucciones por mes y año"></svg><div class="tip" id="tip"></div></div></div></div>
+<main>
+<section class="band" style="padding-bottom:0"><div class="wrap">
+  <div class="area">
+    <div class="acard" id="acard"></div>
+    <div class="kpis" id="kpis"></div>
+  </div>
+</div></section>
 
 <style>
-details{margin-top:22px;border:1px solid var(--line);border-radius:14px;padding:10px 16px;background:var(--card)}
-summary{cursor:pointer;font-weight:500;min-height:32px}
-table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
-th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-th:first-child,td:first-child{text-align:left}
-td.na{color:var(--mut);font-style:italic}
-.notes{color:var(--mut);font-size:13px;margin-top:18px;max-width:100ch}
-.notes p{margin:4px 0}
+.chart{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:8px 8px 4px}
+.cap{margin:6px 10px 0;font-size:14px;color:var(--mut)}.cap b{color:var(--ink)}
+.sw{display:inline-block;width:14px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;border:1px solid var(--line)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 10px 0;font-size:13px;color:var(--mut)}
+.legend{align-items:center}.legend>span{font-weight:500;color:var(--ink)}
+.ychip{font:inherit;font-size:14px;min-height:40px;padding:0 14px;border-radius:20px;border:2px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.ychip i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c)}
+.ychip[aria-pressed=true]{border-color:var(--c)}
+.ychip[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+.tip{position:absolute;pointer-events:none;background:light-dark(rgba(255,255,255,.86),rgba(19,41,31,.86));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13px;box-shadow:0 8px 28px #0002;opacity:0;transition:opacity .12s;white-space:nowrap;z-index:2}
+.tip b{display:block;margin-bottom:2px}
+.tip span{display:flex;gap:8px;align-items:center}.tip i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+#svg{touch-action:pan-y}
+@media(max-width:600px){.fig{min-height:320px}.chart{padding:6px 4px 2px}}
 </style>
-  <details><summary>Ver tabla de datos</summary><div class="scroll"><table id="tbl"></table></div></details>
-  <div class="notes">
-    <p>Fuente: obs_challenge.xlsx — desobstrucciones de red y acometida en los polígonos Etapa 2025 II, 2026 I y 2026 II, contadas por fecha de inicio de avería.</p>
-    <p>El archivo no trae registros de abril a julio de 2026, y llega hasta el 25 de noviembre de 2026. Noviembre de 2026 es parcial: en los indicadores se compara con el 1–25 de noviembre de 2025.</p>
-    <p>Periodos del challenge: 2025 II, 1 sep – 22 oct 2025; 2026 I, junio 2026; 2026 II, sep – oct 2026. Los meses posteriores se comparan con los mismos meses del año anterior.</p>
+<section class="band"><div class="wrap">
+  <h2>Mes a mes, frente a los años anteriores</h2>
+  <p class="lead">Cada línea es un año. Todos comparten el eje de enero a diciembre, así que en cada mes se ve directamente si hubo más o menos desobstrucciones que en el mismo mes de otros años.</p>
+  <div class="chart">
+    <p class="cap" id="cap"></p>
+    <div class="legend" id="legend" role="group" aria-label="Años a mostrar"></div>
+    <div class="fig"><svg id="svg" role="img" aria-label="Gráfica de líneas de desobstrucciones por mes y año en el área seleccionada"></svg><div class="tip" id="tip"></div></div>
   </div>
-</div></main>
+  <details class="tbl"><summary>Ver tabla de datos</summary><div class="scroll"><table id="tbl"></table></div></details>
+</div></section>
 
+<style>
+.maps{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mp{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--card)}
+.mp header{background:none;color:var(--ink);padding:10px 14px;border-bottom:1px solid var(--line)}
+.mp header b{display:block;font-size:15px}
+.mp header span{font-size:13px;color:var(--mut)}
+.map{height:430px;background:light-dark(#eef0ea,#10241a)}
+.mapbar{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-bottom:12px}
+.mapbar .seg button{border-color:var(--g);color:var(--g)}
+.mapbar .seg button[aria-pressed=true]{background:var(--g);color:light-dark(#fff,#0f2219)}
+.mlegend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mut);margin-top:10px}
+.dot{display:inline-block;border-radius:50%;vertical-align:middle;margin-right:6px;border:2px solid #fff;box-shadow:0 0 0 1px #0003}
+.note{font-size:13px;color:var(--mut);margin-top:8px}
+.leaflet-container{font:inherit}
+.leaflet-popup-content{font-size:13px;line-height:1.45;margin:10px 14px}
+.leaflet-popup-content b{font-size:14px}
+.pl{margin:4px 0 0;padding:0;list-style:none;max-height:160px;overflow:auto}
+@media(max-width:760px){.maps{grid-template-columns:1fr}.map{height:320px}}
+</style>
+<section class="band" style="background:var(--soft)"><div class="wrap">
+  <h2>¿Dónde ocurrieron? Antes y después</h2>
+  <p class="lead">Los dos mapas muestran la misma área en los mismos meses: a la izquierda el año anterior al challenge, a la derecha después. Cada círculo es un predio, y su tamaño indica cuántas desobstrucciones tuvo en ese periodo. Toca un círculo para ver las fechas.</p>
+  <div class="mapbar">
+    <div class="seg" id="win"><button type="button" data-w="post" aria-pressed="true">Meses posteriores</button><button type="button" data-w="ch" aria-pressed="false">Durante el challenge</button></div>
+  </div>
+  <div class="maps">
+    <div class="mp"><header><b id="mA_t"></b><span id="mA_s"></span></header><div class="map" id="mapA"></div></div>
+    <div class="mp"><header><b id="mB_t"></b><span id="mB_s"></span></header><div class="map" id="mapB"></div></div>
+  </div>
+  <div class="mlegend">
+    <span><i class="dot" style="width:12px;height:12px;background:var(--o)"></i>Año anterior</span>
+    <span><i class="dot" style="width:12px;height:12px;background:var(--g)"></i>Después del inicio del challenge</span>
+    <span><i class="dot" style="width:10px;height:10px;background:var(--gr)"></i>1 evento</span>
+    <span><i class="dot" style="width:20px;height:20px;background:var(--gr)"></i>4 o más eventos en el mismo predio</span>
+    <span><i style="display:inline-block;width:18px;height:12px;border:2px dashed var(--g);vertical-align:middle;margin-right:6px;border-radius:3px"></i>Área intervenida</span>
+  </div>
+  <p class="note" id="tilenote" hidden>El mapa base de calles no cargó en esta vista. Los círculos y el área sí están en su posición real.</p>
+  <p class="note">Cada evento se ubica en la acometida del predio asociado al aviso de desobstrucción. No se publican nombres, direcciones ni datos de facturación.</p>
+</div></section>
+
+<style>
+.solid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.box{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:var(--card)}
+.box h3{margin:0 0 6px;font-size:17px}
+.badge{display:inline-block;font-size:13px;font-weight:700;padding:3px 10px;border-radius:12px;margin-bottom:8px}
+.b-ok{background:var(--post);color:var(--g)}.b-mid{background:var(--ch);color:light-dark(#6b4a00,#ffd56a)}.b-no{background:light-dark(#f3e9e6,#3a2220);color:var(--bad)}
+.num{font-variant-numeric:tabular-nums}
+.ref{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+.ref td{padding:6px 4px;border-bottom:1px solid var(--line)}.ref td:last-child{text-align:right;font-weight:700}
+@media(max-width:760px){.solid{grid-template-columns:1fr}}
+</style>
+<section class="band fine"><div class="wrap">
+  <p class="fine-t">Notas técnicas, para quien quiera profundizar</p>
+  <details class="fd"><summary>¿Qué tan sólido es el resultado?</summary>
+  <p class="lead">Los conteos mensuales son pequeños y varían por azar. Por eso, además del porcentaje, se pregunta: si el challenge no hubiera tenido efecto, ¿qué tan probable sería ver una diferencia así solo por variación normal?</p>
+  <div class="solid">
+    <div class="box" id="stat"></div>
+    <div class="box" id="refbox"></div>
+  </div>
+  </details>
+
+<style>
+.met{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}@media(max-width:700px){.met{grid-template-columns:1fr}}
+.met .box p{margin:6px 0;font-size:14.5px}
+.met .box ul{margin:6px 0;padding-left:18px;font-size:14.5px}
+details.tbl,details.glos{margin-top:16px;border:1px solid var(--line);border-radius:14px;padding:10px 16px;background:var(--card)}
+summary{cursor:pointer;font-weight:500;min-height:32px}
+table#tbl{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
+#tbl th,#tbl td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+#tbl th:first-child,#tbl td:first-child{text-align:left}
+dl.g{margin:8px 0;font-size:14.5px}dl.g dt{font-weight:700;margin-top:8px}dl.g dd{margin:0}
+.fine{padding-top:8px;font-size:13px;color:var(--mut)}
+.fine-t{font-size:12px;font-weight:500;color:var(--mut);margin:0 0 4px;border-top:1px solid var(--line);padding-top:16px}
+.fd{border-bottom:1px solid var(--line)}
+.fd>summary{font-size:14px;font-weight:500;color:var(--ink);padding:10px 0;min-height:44px;display:flex;align-items:center;list-style:none;gap:8px}
+.fd>summary::-webkit-details-marker{display:none}
+.fd>summary::before{content:"+";display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1px solid var(--line);font-size:14px;line-height:1;color:var(--mut)}
+.fd[open]>summary::before{content:"–"}
+.fine .lead{font-size:13px;margin:0 0 10px}
+.fine .box{border:0;background:none;padding:0 0 12px;border-radius:0}
+.fine .box h3{font-size:13.5px;color:var(--ink);margin:4px 0}
+.fine .box p,.fine .met .box p,.fine .met .box ul,.fine dl.g{font-size:13px}
+.fine .solid,.fine .met{gap:6px 28px}
+.fine .badge{font-size:12px;padding:2px 8px}
+.fine .ref{font-size:13px}
+</style>
+  <details class="fd"><summary>Cómo se construyeron estos datos</summary>
+  <p class="lead">Lo necesario para revisar, replicar o cuestionar cada cifra de esta página.</p>
+  <div class="met">
+    <div class="box"><h3>Qué se cuenta</h3>
+      <p>Cada evento es una <b>desobstrucción</b>: una atención de Aguas de Cartagena para despejar una tubería taponada, en la <b>red de alcantarillado</b> (la tubería de la calle) o en la <b>acometida</b> (la conexión entre el predio y la red).</p>
+      <p>Las grasas y aceites de cocina que se van por el desagüe se enfrían, se solidifican y se pegan a las paredes de la tubería. Por eso las obstrucciones son el indicador operativo más directo de lo que el challenge busca cambiar.</p></div>
+    <div class="box"><h3>De dónde salen</h3>
+      <ul>
+        <li>Registros de avisos de desobstrucción de Aguas de Cartagena, por <b>fecha de inicio de la avería</b>, del 1 ene 2024 al 25 nov 2026.</li>
+        <li>Cada aviso se ubica con las coordenadas de la acometida del predio asociado.</li>
+        <li>Un evento pertenece a un área si su punto cae dentro del polígono del área intervenida (MAGNA-SIRGAS / Colombia Bogotá, EPSG:3116). 3 eventos fuera de las áreas no se cuentan.</li>
+        <li>Un mes sin avisos en el área cuenta como 0 desobstrucciones.</li>
+      </ul></div>
+    <div class="box"><h3>Cómo se compara</h3>
+      <ul>
+        <li>Cada mes se compara con el <b>mismo mes del año anterior, en la misma área</b>. Así se descuenta la estacionalidad (temporada turística, lluvias), que cambia los eventos de un mes a otro.</li>
+        <li><b>Durante el challenge</b>: los meses en que se ejecutó.</li>
+        <li><b>Meses posteriores</b>: hasta 5 meses después del cierre, los mismos para todas las temporadas.</li>
+        <li>Noviembre de 2026 llega hasta el día 25; se compara con el 1–25 de noviembre de 2025.</li>
+        <li>Las temporadas no se suman entre sí: cada área tiene su propia línea base.</li>
+      </ul></div>
+    <div class="box"><h3>Límites que hay que tener presentes</h3>
+      <ul>
+        <li><b>Atribución.</b> La comparación muestra cambios en el área, no prueba por sí sola que se deban solo al challenge. Otras acciones en el mismo periodo, como el mantenimiento preventivo de la red, también reducen obstrucciones.</li>
+        <li><b>Conteos pequeños.</b> Con pocos eventos al mes, un porcentaje grande puede venir de pocas unidades; por eso se reporta la prueba estadística.</li>
+        <li><b>Ubicación.</b> Un evento en la red principal se ubica en el predio asociado al aviso, no necesariamente en el punto exacto del taponamiento.</li>
+      </ul></div>
+  </div>
+  <div class="box"><h3>Glosario</h3>
+    <dl class="g">
+      <dt>Área intervenida</dt><dd>Zona delimitada donde se ejecutó una temporada del challenge con los establecimientos participantes.</dd>
+      <dt>Razón de tasas</dt><dd>Eventos después ÷ eventos antes en los mismos meses. 1 = sin cambio; 0,5 = la mitad de eventos.</dd>
+      <dt>Intervalo de confianza del 95 %</dt><dd>Rango de razones de tasas compatibles con los datos. Si todo el rango queda por debajo de 1, la baja es estadísticamente clara.</dd>
+      <dt>Valor p</dt><dd>Probabilidad de ver una diferencia igual o mayor solo por azar si nada hubiera cambiado. Por debajo de 0,05 se considera estadísticamente significativa.</dd>
+      <dt>Prueba exacta para conteos</dt><dd>Prueba binomial condicional para comparar dos conteos de eventos poco frecuentes (distribución de Poisson) observados en periodos de igual duración.</dd>
+    </dl>
+  </div>
+  </details>
+</div></section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 {
-const D = [[0,2024,1,0,0,4,4],[0,2024,1,0,1,1,0],[0,2024,2,0,0,4,4],[0,2024,2,0,1,5,5],[0,2024,2,1,0,1,1],[0,2024,3,0,0,1,1],[0,2024,3,0,1,2,1],[0,2024,3,1,0,1,0],[0,2024,3,1,1,3,3],[0,2024,4,0,1,1,1],[0,2024,5,0,0,1,1],[0,2024,5,0,1,4,3],[0,2024,6,0,0,1,1],[0,2024,6,0,1,2,2],[0,2024,6,1,1,1,1],[0,2024,7,0,0,1,1],[0,2024,7,0,1,5,5],[0,2024,7,1,1,3,3],[0,2024,8,0,0,1,1],[0,2024,8,0,1,1,1],[0,2024,8,1,1,1,1],[0,2024,9,0,0,4,4],[0,2024,9,0,1,3,3],[0,2024,9,1,0,1,1],[0,2024,9,1,1,1,1],[0,2024,10,0,1,1,0],[0,2024,10,1,0,1,1],[0,2024,10,1,1,3,3],[0,2024,11,0,0,3,2],[0,2024,11,1,0,1,1],[0,2024,11,1,1,2,2],[0,2024,12,0,0,5,1],[0,2024,12,0,1,4,1],[0,2025,1,0,0,4,3],[0,2025,1,0,1,4,4],[0,2025,1,1,0,3,2],[0,2025,1,1,1,4,3],[0,2025,2,0,0,2,2],[0,2025,2,0,1,1,1],[0,2025,2,1,0,1,1],[0,2025,3,0,0,2,1],[0,2025,3,1,1,1,0],[0,2025,4,0,0,2,2],[0,2025,4,0,1,2,1],[0,2025,4,1,0,1,1],[0,2025,5,0,0,2,1],[0,2025,5,0,1,3,3],[0,2025,5,1,0,1,1],[0,2025,5,1,1,1,1],[0,2025,6,0,0,1,1],[0,2025,6,0,1,4,4],[0,2025,6,1,0,2,2],[0,2025,6,1,1,1,1],[0,2025,7,0,0,3,3],[0,2025,7,0,1,4,4],[0,2025,8,0,0,1,1],[0,2025,8,0,1,1,1],[0,2025,9,0,0,1,1],[0,2025,9,0,1,3,2],[0,2025,10,0,1,1,0],[0,2025,11,0,0,1,1],[0,2025,11,0,1,2,2],[0,2025,12,0,0,1,1],[0,2025,12,0,1,2,2],[0,2025,12,1,0,5,4],[0,2025,12,1,1,1,1],[0,2026,1,0,0,2,2],[0,2026,1,0,1,2,2],[0,2026,2,0,0,5,5],[0,2026,2,0,1,2,2],[0,2026,3,0,1,1,1],[0,2026,8,0,0,3,3],[0,2026,8,0,1,1,1],[0,2026,9,0,0,1,0],[0,2026,9,0,1,5,4],[0,2026,10,0,1,3,3],[0,2026,11,0,1,1,1],[1,2024,1,1,0,2,2],[1,2024,2,0,1,2,2],[1,2024,3,0,0,1,1],[1,2024,3,0,1,1,1],[1,2024,3,1,1,1,1],[1,2024,4,0,1,1,1],[1,2024,4,1,1,1,1],[1,2024,5,0,1,1,1],[1,2024,6,0,0,3,3],[1,2024,6,0,1,1,0],[1,2024,7,0,0,2,2],[1,2024,7,0,1,2,2],[1,2024,8,0,0,2,2],[1,2024,8,0,1,2,2],[1,2024,8,1,1,1,1],[1,2024,9,0,0,2,2],[1,2024,10,0,0,2,2],[1,2024,11,0,0,1,1],[1,2024,11,0,1,2,1],[1,2024,11,1,0,1,1],[1,2024,11,1,1,1,1],[1,2024,12,0,1,2,1],[1,2024,12,1,1,2,2],[1,2025,1,0,0,4,3],[1,2025,1,0,1,2,2],[1,2025,1,1,0,1,1],[1,2025,2,0,1,2,2],[1,2025,3,0,0,1,0],[1,2025,3,0,1,2,1],[1,2025,3,1,0,1,1],[1,2025,4,0,1,2,2],[1,2025,5,0,0,6,3],[1,2025,5,0,1,2,2],[1,2025,5,1,0,2,1],[1,2025,5,1,1,2,2],[1,2025,6,0,0,1,1],[1,2025,6,0,1,1,1],[1,2025,6,1,0,1,0],[1,2025,7,0,0,5,2],[1,2025,7,0,1,3,3],[1,2025,8,0,1,2,2],[1,2025,9,0,0,2,2],[1,2025,9,0,1,3,1],[1,2025,10,0,0,3,2],[1,2025,10,0,1,3,3],[1,2025,11,0,0,4,2],[1,2025,11,0,1,2,1],[1,2025,11,1,0,2,2],[1,2025,12,0,0,1,1],[1,2025,12,0,1,4,4],[1,2025,12,1,0,2,1],[1,2025,12,1,1,2,2],[1,2026,1,0,0,2,2],[1,2026,1,0,1,1,1],[1,2026,1,1,0,3,3],[1,2026,2,0,0,1,1],[1,2026,2,0,1,3,2],[1,2026,3,0,1,3,3],[1,2026,8,0,0,1,1],[1,2026,9,0,1,1,0],[1,2026,10,0,0,1,1],[2,2024,1,0,0,2,1],[2,2024,1,0,1,2,0],[2,2024,2,0,1,4,4],[2,2024,2,1,1,1,0],[2,2024,3,0,0,4,3],[2,2024,3,0,1,1,1],[2,2024,3,1,1,1,1],[2,2024,4,0,0,1,0],[2,2024,4,0,1,1,1],[2,2024,4,1,0,1,1],[2,2024,5,0,1,1,1],[2,2024,5,1,1,2,2],[2,2024,6,0,1,2,1],[2,2024,7,0,0,2,2],[2,2024,7,0,1,4,4],[2,2024,7,1,0,1,1],[2,2024,8,0,0,1,1],[2,2024,8,0,1,2,2],[2,2024,8,1,1,3,3],[2,2024,9,0,0,4,4],[2,2024,9,1,0,1,1],[2,2024,10,0,1,2,1],[2,2024,10,1,1,1,1],[2,2024,11,0,0,2,2],[2,2024,12,0,0,2,2],[2,2025,1,1,0,1,1],[2,2025,2,0,0,7,5],[2,2025,2,0,1,3,3],[2,2025,2,1,0,1,1],[2,2025,2,1,1,1,1],[2,2025,3,0,0,5,3],[2,2025,3,0,1,2,2],[2,2025,4,0,0,1,1],[2,2025,4,0,1,4,3],[2,2025,4,1,0,1,1],[2,2025,5,0,0,2,1],[2,2025,5,0,1,2,2],[2,2025,6,0,0,2,2],[2,2025,6,0,1,6,4],[2,2025,6,1,1,1,1],[2,2025,7,0,0,1,1],[2,2025,7,0,1,7,6],[2,2025,8,0,0,1,1],[2,2025,8,0,1,3,3],[2,2025,9,0,0,5,4],[2,2025,9,0,1,2,1],[2,2025,10,0,1,3,3],[2,2025,11,0,1,4,4],[2,2025,11,1,0,1,1],[2,2025,11,1,1,1,0],[2,2025,12,0,0,7,7],[2,2025,12,0,1,1,1],[2,2025,12,1,0,1,1],[2,2025,12,1,1,1,0],[2,2026,1,0,0,6,6],[2,2026,1,0,1,2,2],[2,2026,1,1,0,1,1],[2,2026,1,1,1,1,1],[2,2026,2,0,0,1,0],[2,2026,2,0,1,1,1],[2,2026,3,0,0,1,0],[2,2026,3,0,1,5,4],[2,2026,8,0,0,3,1],[2,2026,8,0,1,4,3],[2,2026,9,0,0,2,2],[2,2026,9,0,1,1,1],[2,2026,10,0,1,2,2],[2,2026,11,0,0,1,1],[2,2026,11,0,1,2,2]]; // [polígono, año, mes, tipo(0 red,1 acometida), sector(0 gastro,1 otros), n, n_dia<=25]
+const DATA = {"ev":[[0,10.42251,-75.550533,2024,1,5,0,1,8.5],[0,10.423092,-75.550445,2024,1,6,0,1,5.0],[0,10.423092,-75.550445,2024,1,7,0,1,6.2],[0,10.42479,-75.549296,2024,1,21,0,0,5.2],[0,10.426573,-75.549065,2024,1,30,0,3,0.8],[0,10.424669,-75.549414,2024,2,5,0,2,1.0],[0,10.422929,-75.550377,2024,2,7,0,3,2.0],[0,10.423273,-75.550034,2024,2,7,0,1,1.6],[0,10.424203,-75.549496,2024,2,10,0,0,7.4],[0,10.426126,-75.549892,2024,2,11,0,2,6.3],[0,10.425831,-75.550858,2024,2,14,1,1,2.7],[0,10.424203,-75.549351,2024,2,15,0,2,20.8],[0,10.424088,-75.549504,2024,2,17,0,0,7.5],[0,10.425831,-75.550858,2024,2,18,0,1,8.6],[0,10.426126,-75.549892,2024,2,21,0,2,2.8],[0,10.423764,-75.549852,2024,3,2,1,3,16.8],[0,10.426126,-75.549892,2024,3,5,0,2,2.2],[0,10.423076,-75.549925,2024,3,17,1,2,1.6],[0,10.426973,-75.550986,2024,3,24,1,4,2.7],[0,10.42479,-75.549296,2024,3,24,0,0,2.5],[0,10.425831,-75.550858,2024,3,27,1,1,4.1],[0,10.425132,-75.549661,2024,3,30,0,2,2.5],[0,10.421926,-75.550095,2024,4,19,0,4,5.4],[0,10.423575,-75.549566,2024,5,3,0,2,3.6],[0,10.42261,-75.550158,2024,5,7,0,2,22.8],[0,10.42513,-75.549765,2024,5,11,0,0,27.3],[0,10.425132,-75.549661,2024,5,11,0,2,3.8],[0,10.422592,-75.550341,2024,5,28,0,2,1.1],[0,10.42271,-75.549882,2024,6,17,1,2,22.3],[0,10.425813,-75.550376,2024,6,20,0,4,2.5],[0,10.42271,-75.549882,2024,6,22,0,2,1.4],[0,10.424203,-75.549496,2024,6,24,0,0,7.5],[0,10.426973,-75.550986,2024,7,2,1,4,1.9],[0,10.425125,-75.549363,2024,7,6,0,2,1.7],[0,10.42479,-75.549296,2024,7,13,0,0,8.4],[0,10.42261,-75.550158,2024,7,18,0,2,12.8],[0,10.424575,-75.550681,2024,7,22,0,4,14.3],[0,10.422663,-75.550511,2024,7,23,0,2,19.8],[0,10.424701,-75.549842,2024,7,23,1,3,17.0],[0,10.424575,-75.550681,2024,7,24,1,4,6.2],[0,10.425017,-75.549762,2024,7,25,0,2,2.6],[0,10.425625,-75.549869,2024,8,2,1,4,10.3],[0,10.425125,-75.549363,2024,8,14,0,0,26.6],[0,10.423973,-75.549509,2024,8,21,0,3,6.4],[0,10.42261,-75.550158,2024,9,3,0,2,0.3],[0,10.423159,-75.550158,2024,9,5,0,1,6.8],[0,10.42513,-75.549765,2024,9,5,0,0,24.5],[0,10.423046,-75.550106,2024,9,7,0,2,25.1],[0,10.42271,-75.549882,2024,9,9,1,2,22.0],[0,10.42604,-75.550409,2024,9,11,0,2,17.2],[0,10.42513,-75.549765,2024,9,17,1,0,8.8],[0,10.42513,-75.549765,2024,9,23,0,0,20.8],[0,10.42513,-75.549765,2024,9,25,0,0,1.7],[0,10.425625,-75.549869,2024,10,4,1,4,20.9],[0,10.422659,-75.550644,2024,10,13,1,2,1.6],[0,10.42323,-75.54986,2024,10,16,1,1,8.0],[0,10.422651,-75.550075,2024,10,17,1,2,12.3],[0,10.425132,-75.549661,2024,10,30,0,2,9.6],[0,10.423653,-75.54956,2024,11,6,0,0,5.9],[0,10.424203,-75.549496,2024,11,6,0,0,1.1],[0,10.424475,-75.549685,2024,11,15,1,2,25.9],[0,10.424701,-75.549842,2024,11,20,1,3,2.7],[0,10.42394,-75.550195,2024,11,22,1,1,3.8],[0,10.42493,-75.549377,2024,11,30,0,1,6.7],[0,10.425125,-75.549363,2024,12,14,0,0,4.5],[0,10.425125,-75.549363,2024,12,24,0,2,3.2],[0,10.424203,-75.549496,2024,12,26,0,0,15.3],[0,10.424368,-75.550783,2024,12,28,0,1,30.8],[0,10.424151,-75.550239,2024,12,28,0,2,34.1],[0,10.425132,-75.549661,2024,12,28,0,2,10.3],[0,10.424203,-75.549496,2024,12,28,0,0,4.0],[0,10.425132,-75.549661,2024,12,29,0,2,8.1],[0,10.424203,-75.549496,2024,12,30,0,0,3.7],[0,10.424368,-75.550783,2025,1,2,0,1,26.7],[0,10.424151,-75.550239,2025,1,2,1,2,0.7],[0,10.424203,-75.549496,2025,1,2,0,0,0.6],[0,10.424368,-75.550783,2025,1,4,0,1,2.1],[0,10.422651,-75.550075,2025,1,5,1,2,2.7],[0,10.423764,-75.549852,2025,1,7,1,3,3.6],[0,10.42394,-75.550195,2025,1,8,1,1,3.7],[0,10.424368,-75.550783,2025,1,17,1,1,8.3],[0,10.424149,-75.550489,2025,1,17,0,2,7.6],[0,10.425132,-75.549661,2025,1,17,0,2,2.0],[0,10.425132,-75.549661,2025,1,18,0,2,4.1],[0,10.425132,-75.549661,2025,1,19,0,2,0.9],[0,10.42367,-75.550154,2025,1,27,0,1,5.6],[0,10.425001,-75.550678,2025,1,29,1,1,11.0],[0,10.424475,-75.549685,2025,1,31,1,2,5.6],[0,10.424637,-75.549861,2025,2,2,0,2,1.5],[0,10.424368,-75.550783,2025,2,10,0,1,24.2],[0,10.424581,-75.549424,2025,2,10,0,0,10.3],[0,10.425001,-75.550678,2025,2,21,1,1,8.2],[0,10.42367,-75.550154,2025,3,23,0,1,0.2],[0,10.424203,-75.549496,2025,3,26,0,0,24.8],[0,10.423764,-75.549852,2025,3,29,1,3,70.0],[0,10.425125,-75.549363,2025,4,10,0,0,18.5],[0,10.425125,-75.549363,2025,4,14,0,0,1.6],[0,10.422925,-75.550495,2025,4,15,1,1,15.2],[0,10.425125,-75.549363,2025,4,21,0,2,3.0],[0,10.425048,-75.550118,2025,4,29,0,2,26.4],[0,10.425125,-75.549363,2025,5,5,0,2,3.8],[0,10.424755,-75.549463,2025,5,9,1,0,16.6],[0,10.425125,-75.549363,2025,5,10,0,2,26.8],[0,10.423575,-75.549566,2025,5,15,1,2,55.0],[0,10.424891,-75.549777,2025,5,21,0,1,4.0],[0,10.425132,-75.549661,2025,5,25,0,2,3.4],[0,10.42411,-75.550676,2025,5,27,0,0,8.5],[0,10.42261,-75.550158,2025,6,7,1,2,5.5],[0,10.425132,-75.549661,2025,6,7,0,2,6.7],[0,10.425125,-75.549363,2025,6,13,0,0,25.0],[0,10.424417,-75.550294,2025,6,16,0,2,23.4],[0,10.425082,-75.549482,2025,6,16,0,2,17.9],[0,10.424203,-75.549496,2025,6,19,1,0,34.0],[0,10.423594,-75.549826,2025,6,20,1,0,6.8],[0,10.425132,-75.549661,2025,6,22,0,2,26.3],[0,10.425132,-75.549661,2025,7,4,0,2,1.8],[0,10.42479,-75.549296,2025,7,6,0,0,24.6],[0,10.424891,-75.549777,2025,7,8,0,1,14.4],[0,10.422637,-75.54979,2025,7,18,0,2,25.5],[0,10.424755,-75.549463,2025,7,20,0,2,0.1],[0,10.422659,-75.550644,2025,7,23,0,2,3.6],[0,10.42479,-75.549296,2025,7,25,0,0,2.0],[0,10.423684,-75.549733,2025,8,8,0,0,7.5],[0,10.42261,-75.550158,2025,8,22,0,2,24.2],[0,10.425385,-75.550393,2025,9,3,0,1,25.7],[0,10.424417,-75.550294,2025,9,15,0,2,46.2],[0,10.423856,-75.549535,2025,9,15,0,3,34.7],[0,10.424417,-75.550294,2025,9,30,0,2,43.8],[0,10.424417,-75.550294,2025,10,28,0,2,24.4],[0,10.42251,-75.550533,2025,11,9,0,1,4.9],[0,10.422929,-75.550377,2025,11,13,0,2,52.5],[0,10.422929,-75.550377,2025,11,18,0,2,7.0],[0,10.425001,-75.550678,2025,12,2,1,1,7.1],[0,10.424755,-75.549463,2025,12,3,1,0,34.3],[0,10.424891,-75.549777,2025,12,9,0,1,19.3],[0,10.422651,-75.550075,2025,12,13,0,2,28.0],[0,10.424203,-75.549496,2025,12,15,1,0,56.8],[0,10.424417,-75.550294,2025,12,22,0,2,27.4],[0,10.423092,-75.550445,2025,12,23,1,1,24.1],[0,10.423575,-75.549566,2025,12,25,1,2,25.2],[0,10.424151,-75.550239,2025,12,30,1,1,19.7],[0,10.423359,-75.550191,2026,1,1,0,2,1.8],[0,10.42251,-75.550533,2026,1,4,0,1,7.7],[0,10.424891,-75.549777,2026,1,4,0,1,5.9],[0,10.422592,-75.550341,2026,1,9,0,2,10.4],[0,10.424891,-75.549777,2026,2,3,0,1,17.2],[0,10.424203,-75.549351,2026,2,5,0,2,6.6],[0,10.423594,-75.549826,2026,2,6,0,0,5.9],[0,10.424755,-75.549463,2026,2,16,0,0,25.9],[0,10.425381,-75.550752,2026,2,17,0,2,24.5],[0,10.425385,-75.550393,2026,2,23,0,1,20.1],[0,10.424755,-75.549463,2026,2,24,0,0,51.1],[0,10.425132,-75.549661,2026,3,25,0,2,25.5],[0,10.424891,-75.549777,2026,8,13,0,1,17.4],[0,10.424417,-75.550294,2026,8,18,0,2,17.0],[0,10.424891,-75.549777,2026,8,20,0,1,18.9],[0,10.425831,-75.550858,2026,8,23,0,1,26.4],[0,10.423323,-75.54963,2026,9,12,0,2,0.6],[0,10.422944,-75.54962,2026,9,12,0,2,0.4],[0,10.425132,-75.549661,2026,9,15,0,2,13.7],[0,10.425132,-75.549661,2026,9,21,0,2,6.1],[0,10.424891,-75.549777,2026,9,28,0,1,17.9],[0,10.423856,-75.549535,2026,9,28,0,3,13.2],[0,10.423764,-75.549852,2026,10,8,0,3,1.1],[0,10.422637,-75.54979,2026,10,21,0,2,9.0],[0,10.422651,-75.550075,2026,10,22,0,2,20.4],[0,10.425125,-75.549363,2026,11,25,0,2,18.2],[1,10.423779,-75.551955,2024,1,1,1,0,1.8],[1,10.422031,-75.551935,2024,1,23,1,0,6.5],[1,10.421477,-75.550502,2024,2,14,0,4,0.8],[1,10.424709,-75.553203,2024,2,23,0,3,3.1],[1,10.422038,-75.550774,2024,3,2,1,2,1.2],[1,10.422876,-75.552953,2024,3,8,0,3,5.9],[1,10.422261,-75.552615,2024,3,9,0,1,6.0],[1,10.42477,-75.55131,2024,4,6,1,2,18.4],[1,10.42477,-75.55131,2024,4,8,0,2,1.4],[1,10.42309,-75.55075,2024,5,3,0,4,3.8],[1,10.42353,-75.553178,2024,6,5,0,0,26.5],[1,10.423582,-75.551972,2024,6,11,0,0,34.7],[1,10.422261,-75.552615,2024,6,19,0,1,3.5],[1,10.422983,-75.55241,2024,6,29,0,2,0.7],[1,10.424635,-75.553002,2024,7,6,0,2,8.7],[1,10.422038,-75.550774,2024,7,6,0,2,4.7],[1,10.425295,-75.551077,2024,7,10,0,0,7.4],[1,10.422022,-75.552279,2024,7,15,0,0,21.8],[1,10.423494,-75.551977,2024,8,8,0,0,3.0],[1,10.422017,-75.551427,2024,8,13,1,2,22.8],[1,10.422022,-75.552279,2024,8,15,0,0,19.5],[1,10.422017,-75.551427,2024,8,17,0,2,7.2],[1,10.424565,-75.551878,2024,8,23,0,3,1.1],[1,10.42353,-75.553178,2024,9,3,0,0,7.8],[1,10.424928,-75.551029,2024,9,23,0,0,22.2],[1,10.423364,-75.552693,2024,10,22,0,0,25.2],[1,10.423582,-75.551972,2024,10,24,0,0,4.9],[1,10.42404,-75.551288,2024,11,6,1,3,1.6],[1,10.42477,-75.55131,2024,11,10,0,2,0.9],[1,10.423494,-75.551977,2024,11,13,0,0,1.3],[1,10.423779,-75.551955,2024,11,15,1,0,22.0],[1,10.422038,-75.550774,2024,11,30,0,2,24.1],[1,10.422038,-75.550774,2024,12,2,1,2,1.6],[1,10.424559,-75.55167,2024,12,12,0,3,7.0],[1,10.42309,-75.55075,2024,12,18,1,4,3.3],[1,10.422799,-75.552007,2024,12,30,0,3,20.8],[1,10.42309,-75.55075,2025,1,2,0,4,10.2],[1,10.423582,-75.551972,2025,1,5,0,0,4.8],[1,10.423194,-75.552082,2025,1,13,0,1,3.7],[1,10.422028,-75.551159,2025,1,16,1,0,3.2],[1,10.42477,-75.55131,2025,1,18,0,2,7.7],[1,10.423753,-75.552595,2025,1,22,0,1,5.2],[1,10.423779,-75.551955,2025,1,27,0,0,14.6],[1,10.42477,-75.55131,2025,2,3,0,2,4.7],[1,10.42477,-75.55131,2025,2,15,0,2,3.5],[1,10.425232,-75.5509,2025,3,13,1,1,23.3],[1,10.425271,-75.551436,2025,3,20,0,3,14.9],[1,10.42404,-75.551288,2025,3,26,0,3,26.0],[1,10.422022,-75.552279,2025,3,30,0,0,2.9],[1,10.425156,-75.551042,2025,4,8,0,4,0.1],[1,10.423887,-75.553282,2025,4,16,0,2,1.2],[1,10.423779,-75.551955,2025,5,1,1,0,24.8],[1,10.42353,-75.553178,2025,5,3,0,0,10.3],[1,10.42477,-75.55131,2025,5,5,0,2,6.1],[1,10.422915,-75.550814,2025,5,6,1,2,2.0],[1,10.423753,-75.552595,2025,5,22,0,1,7.9],[1,10.423364,-75.552693,2025,5,24,0,0,29.3],[1,10.425271,-75.551436,2025,5,24,0,3,49.0],[1,10.42404,-75.551288,2025,5,24,1,3,31.5],[1,10.423779,-75.551955,2025,5,28,0,0,11.8],[1,10.42353,-75.553178,2025,5,29,0,0,7.9],[1,10.423779,-75.551955,2025,5,30,0,0,0.9],[1,10.42353,-75.553178,2025,5,31,1,0,9.6],[1,10.423934,-75.550966,2025,6,17,0,2,24.1],[1,10.423812,-75.552325,2025,6,20,0,0,8.6],[1,10.425295,-75.551077,2025,6,29,1,0,6.0],[1,10.422031,-75.551935,2025,7,1,0,0,8.1],[1,10.423812,-75.552325,2025,7,7,0,0,23.1],[1,10.422017,-75.551427,2025,7,10,0,2,20.8],[1,10.423705,-75.553247,2025,7,16,0,2,15.9],[1,10.422525,-75.551821,2025,7,22,0,3,8.6],[1,10.423812,-75.552325,2025,7,29,0,0,1.2],[1,10.422031,-75.551935,2025,7,29,0,0,12.4],[1,10.425295,-75.551077,2025,7,30,0,0,22.8],[1,10.423705,-75.553247,2025,8,12,0,2,19.4],[1,10.42441,-75.553553,2025,8,20,0,2,25.6],[1,10.423494,-75.551977,2025,9,1,0,0,3.2],[1,10.423916,-75.551917,2025,9,8,0,0,20.1],[1,10.424329,-75.551977,2025,9,10,0,3,17.6],[1,10.424325,-75.551423,2025,9,28,0,2,25.9],[1,10.425271,-75.551436,2025,9,30,0,3,44.7],[1,10.424949,-75.550885,2025,10,6,0,3,24.7],[1,10.423916,-75.551917,2025,10,14,0,0,23.9],[1,10.425271,-75.551436,2025,10,14,0,3,22.1],[1,10.422031,-75.551935,2025,10,17,0,0,3.1],[1,10.425271,-75.551436,2025,10,22,0,3,8.3],[1,10.424009,-75.551852,2025,10,30,0,1,23.4],[1,10.421456,-75.552354,2025,11,4,0,2,3.5],[1,10.423779,-75.551955,2025,11,10,1,0,21.1],[1,10.42434,-75.551824,2025,11,18,0,0,3.6],[1,10.42353,-75.553178,2025,11,24,1,0,5.7],[1,10.42434,-75.551824,2025,11,25,0,0,25.3],[1,10.42434,-75.551824,2025,11,26,0,0,22.7],[1,10.425271,-75.551436,2025,11,26,0,3,26.1],[1,10.423916,-75.551917,2025,11,28,0,0,0.9],[1,10.425271,-75.551436,2025,12,1,0,3,12.2],[1,10.425271,-75.551436,2025,12,2,1,3,4.3],[1,10.421563,-75.552639,2025,12,9,0,0,25.6],[1,10.425232,-75.5509,2025,12,9,0,2,25.9],[1,10.425232,-75.5509,2025,12,11,0,2,18.4],[1,10.425271,-75.551436,2025,12,12,0,3,12.8],[1,10.424719,-75.552183,2025,12,20,1,0,20.9],[1,10.42404,-75.551288,2025,12,25,1,3,26.0],[1,10.423779,-75.551955,2025,12,28,1,0,21.8],[1,10.423812,-75.552325,2026,1,2,1,0,4.3],[1,10.422028,-75.551159,2026,1,5,1,0,23.4],[1,10.425295,-75.551077,2026,1,5,0,0,26.3],[1,10.421638,-75.551243,2026,1,8,0,3,3.6],[1,10.425295,-75.551077,2026,1,11,1,0,4.3],[1,10.421563,-75.552639,2026,1,14,0,0,17.4],[1,10.42477,-75.55131,2026,2,16,0,2,5.4],[1,10.425232,-75.5509,2026,2,16,0,1,23.7],[1,10.422788,-75.551359,2026,2,21,0,3,22.9],[1,10.424283,-75.552736,2026,2,27,0,3,55.5],[1,10.42404,-75.551288,2026,3,2,0,3,43.9],[1,10.42404,-75.551288,2026,3,5,0,3,42.9],[1,10.425271,-75.551436,2026,3,25,0,3,23.7],[1,10.423364,-75.552693,2026,8,21,0,0,25.4],[1,10.423342,-75.552069,2026,9,27,0,3,3.0],[1,10.423916,-75.551917,2026,10,16,0,0,20.5],[2,10.426832,-75.545253,2024,1,20,0,0,1.9],[2,10.426603,-75.545235,2024,1,26,0,0,4.2],[2,10.424276,-75.548039,2024,1,27,0,4,2.2],[2,10.423837,-75.549386,2024,1,28,0,2,1.5],[2,10.426352,-75.547441,2024,2,7,0,3,20.4],[2,10.423518,-75.54919,2024,2,14,0,2,2.6],[2,10.429071,-75.546477,2024,2,16,0,4,10.2],[2,10.426982,-75.548604,2024,2,25,0,3,1.4],[2,10.425903,-75.545826,2024,2,27,1,3,20.3],[2,10.429071,-75.546477,2024,3,1,0,4,3.4],[2,10.423529,-75.549474,2024,3,16,0,1,2.1],[2,10.426035,-75.548195,2024,3,19,0,0,8.2],[2,10.429071,-75.546477,2024,3,19,1,4,9.1],[2,10.423529,-75.549474,2024,3,21,0,1,3.0],[2,10.423529,-75.549474,2024,3,30,0,1,2.3],[2,10.425997,-75.54567,2024,4,12,1,0,8.4],[2,10.4244,-75.548533,2024,4,18,0,4,0.7],[2,10.426603,-75.545235,2024,4,27,0,0,7.0],[2,10.42697,-75.5481,2024,5,3,1,3,3.3],[2,10.42922,-75.545214,2024,5,9,1,3,2.4],[2,10.42922,-75.545214,2024,5,10,0,3,15.7],[2,10.423742,-75.548509,2024,6,25,0,2,19.9],[2,10.423742,-75.548509,2024,6,27,0,2,17.5],[2,10.424421,-75.547853,2024,7,3,0,2,10.0],[2,10.425227,-75.547183,2024,7,3,0,2,4.4],[2,10.423742,-75.548509,2024,7,5,0,2,9.5],[2,10.424409,-75.548838,2024,7,10,0,1,5.7],[2,10.426178,-75.548717,2024,7,18,0,0,1.7],[2,10.429071,-75.546477,2024,7,19,0,4,9.0],[2,10.423529,-75.549474,2024,7,24,1,1,4.0],[2,10.423644,-75.549444,2024,8,1,1,2,4.0],[2,10.423621,-75.548894,2024,8,1,0,2,22.1],[2,10.425086,-75.548838,2024,8,3,1,2,28.3],[2,10.423518,-75.54919,2024,8,8,0,2,1.8],[2,10.423509,-75.549115,2024,8,14,0,0,25.3],[2,10.429071,-75.546477,2024,8,15,1,4,25.3],[2,10.425106,-75.548982,2024,9,3,0,0,6.2],[2,10.426997,-75.547803,2024,9,9,1,0,22.3],[2,10.423509,-75.549115,2024,9,15,0,0,18.6],[2,10.426035,-75.548195,2024,9,17,0,0,4.0],[2,10.425106,-75.548982,2024,9,19,0,0,9.2],[2,10.423644,-75.549444,2024,10,2,1,2,8.9],[2,10.426675,-75.548608,2024,10,6,0,3,0.9],[2,10.424901,-75.547796,2024,10,26,0,2,2.5],[2,10.426067,-75.548304,2024,11,8,0,0,1.3],[2,10.426067,-75.548304,2024,11,23,0,0,3.2],[2,10.426396,-75.548566,2024,12,20,0,1,5.1],[2,10.426476,-75.54856,2024,12,21,0,0,3.3],[2,10.426541,-75.546748,2025,1,18,1,1,4.8],[2,10.428055,-75.545867,2025,2,4,0,2,5.0],[2,10.425997,-75.54567,2025,2,6,0,0,12.3],[2,10.425997,-75.54567,2025,2,7,0,0,1.7],[2,10.423604,-75.549177,2025,2,9,0,1,7.6],[2,10.426541,-75.546748,2025,2,12,1,1,9.7],[2,10.428373,-75.545721,2025,2,14,0,3,3.1],[2,10.427484,-75.545531,2025,2,16,0,2,0.6],[2,10.42418,-75.548828,2025,2,19,1,2,3.8],[2,10.424668,-75.547422,2025,2,19,0,0,7.6],[2,10.427092,-75.548712,2025,2,21,0,1,7.3],[2,10.427092,-75.548712,2025,2,27,0,1,0.4],[2,10.426178,-75.548717,2025,2,28,0,0,3.7],[2,10.426396,-75.548566,2025,3,1,0,1,9.9],[2,10.426396,-75.548566,2025,3,7,0,1,1.2],[2,10.427071,-75.548489,2025,3,15,0,3,13.5],[2,10.427071,-75.548489,2025,3,15,0,3,1.7],[2,10.424668,-75.547422,2025,3,19,0,0,2.0],[2,10.426421,-75.546062,2025,3,29,0,0,65.0],[2,10.425951,-75.545751,2025,3,29,0,0,33.5],[2,10.423509,-75.549115,2025,4,5,0,0,0.6],[2,10.424276,-75.548039,2025,4,5,0,4,2.2],[2,10.425562,-75.548791,2025,4,11,0,2,0.3],[2,10.42415,-75.549241,2025,4,15,0,2,7.4],[2,10.427033,-75.547714,2025,4,22,1,0,7.8],[2,10.424243,-75.549214,2025,4,29,0,3,17.0],[2,10.424668,-75.547422,2025,5,1,0,0,23.7],[2,10.424328,-75.548604,2025,5,2,0,2,1.0],[2,10.427638,-75.54797,2025,5,5,0,3,0.1],[2,10.426476,-75.54856,2025,5,27,0,0,7.2],[2,10.427092,-75.548712,2025,6,6,0,1,0.7],[2,10.428973,-75.545415,2025,6,6,0,3,0.3],[2,10.426476,-75.54856,2025,6,9,0,0,27.8],[2,10.42492,-75.549011,2025,6,10,0,2,22.4],[2,10.425474,-75.548974,2025,6,10,0,2,25.1],[2,10.426691,-75.547795,2025,6,13,1,2,24.3],[2,10.426298,-75.546057,2025,6,18,0,2,5.7],[2,10.426421,-75.546062,2025,6,26,0,3,28.6],[2,10.42415,-75.549241,2025,6,29,0,2,7.8],[2,10.426298,-75.546057,2025,7,1,0,2,3.2],[2,10.425474,-75.548974,2025,7,2,0,2,26.1],[2,10.423913,-75.549354,2025,7,6,0,3,1.5],[2,10.42492,-75.549011,2025,7,8,0,2,15.8],[2,10.42492,-75.549011,2025,7,12,0,2,23.2],[2,10.426421,-75.546062,2025,7,21,0,3,5.8],[2,10.424099,-75.548989,2025,7,24,0,1,24.8],[2,10.423518,-75.54919,2025,7,29,0,2,18.8],[2,10.424693,-75.548671,2025,8,8,0,2,19.2],[2,10.425062,-75.547647,2025,8,8,0,2,9.9],[2,10.423529,-75.549474,2025,8,12,0,1,1.5],[2,10.424693,-75.548671,2025,8,12,0,2,49.4],[2,10.426603,-75.545235,2025,9,3,0,2,1.2],[2,10.423604,-75.549177,2025,9,8,0,1,21.3],[2,10.426178,-75.548717,2025,9,11,0,0,1.4],[2,10.425758,-75.548722,2025,9,16,0,1,3.7],[2,10.424668,-75.547422,2025,9,23,0,0,48.7],[2,10.426067,-75.548304,2025,9,27,0,0,5.0],[2,10.428373,-75.545721,2025,9,29,0,3,27.8],[2,10.426691,-75.547795,2025,10,6,0,2,23.3],[2,10.423529,-75.549273,2025,10,13,0,2,2.4],[2,10.426289,-75.547947,2025,10,22,0,2,14.4],[2,10.424693,-75.548671,2025,11,9,0,2,2.3],[2,10.424276,-75.548039,2025,11,12,0,4,22.6],[2,10.427233,-75.548205,2025,11,20,0,3,32.6],[2,10.428373,-75.545721,2025,11,20,0,3,3.6],[2,10.423719,-75.549148,2025,11,25,1,0,28.5],[2,10.426763,-75.546743,2025,11,28,1,3,8.6],[2,10.425997,-75.54567,2025,12,1,0,0,4.2],[2,10.427071,-75.548489,2025,12,2,0,2,2.1],[2,10.423529,-75.549474,2025,12,3,0,1,28.2],[2,10.426035,-75.548195,2025,12,3,0,0,26.3],[2,10.424668,-75.547422,2025,12,9,0,0,38.9],[2,10.426035,-75.548195,2025,12,11,0,0,21.2],[2,10.428118,-75.548463,2025,12,16,1,0,31.7],[2,10.427815,-75.548796,2025,12,18,0,1,25.5],[2,10.427092,-75.548712,2025,12,20,0,1,26.3],[2,10.42697,-75.5481,2025,12,29,1,3,7.1],[2,10.428373,-75.545721,2026,1,2,0,3,2.2],[2,10.427033,-75.547714,2026,1,3,0,0,28.9],[2,10.423518,-75.54919,2026,1,5,1,2,0.1],[2,10.424001,-75.549022,2026,1,5,1,0,3.0],[2,10.423719,-75.549148,2026,1,9,0,0,19.1],[2,10.425556,-75.546403,2026,1,11,0,0,28.5],[2,10.42922,-75.545214,2026,1,11,0,3,3.8],[2,10.426944,-75.548305,2026,1,14,0,1,11.1],[2,10.424668,-75.547422,2026,1,16,0,0,1.3],[2,10.427599,-75.547696,2026,1,20,0,1,17.1],[2,10.424276,-75.548039,2026,2,23,0,4,22.9],[2,10.426067,-75.548304,2026,2,27,0,0,24.7],[2,10.425582,-75.548464,2026,3,10,0,3,22.3],[2,10.426979,-75.547472,2026,3,17,0,2,2.3],[2,10.426314,-75.5487,2026,3,21,0,4,2.3],[2,10.424276,-75.548039,2026,3,26,0,4,49.3],[2,10.426564,-75.548548,2026,3,27,0,0,25.3],[2,10.42922,-75.545214,2026,8,8,0,3,22.1],[2,10.429405,-75.545528,2026,8,16,0,3,6.5],[2,10.426745,-75.547863,2026,8,20,0,2,12.8],[2,10.423509,-75.549115,2026,8,25,0,0,5.7],[2,10.425154,-75.548819,2026,8,28,0,1,20.9],[2,10.429726,-75.545917,2026,8,28,0,3,16.0],[2,10.427092,-75.548712,2026,8,31,0,1,16.1],[2,10.424811,-75.549008,2026,9,1,0,1,0.9],[2,10.424668,-75.547422,2026,9,10,0,0,55.4],[2,10.424276,-75.548039,2026,9,17,0,4,17.2],[2,10.425086,-75.548838,2026,10,17,0,2,25.3],[2,10.424276,-75.548039,2026,10,24,0,4,27.0],[2,10.426035,-75.548195,2026,11,10,0,0,15.3],[2,10.426691,-75.547795,2026,11,25,0,2,41.8],[2,10.425702,-75.546137,2026,11,25,0,2,20.0]],"areas":{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"i":0,"ha":12.5},"geometry":{"type":"Polygon","coordinates":[[[-75.551161,10.427155],[-75.548903,10.428667],[-75.548828,10.428513],[-75.5489,10.426797],[-75.549073,10.425177],[-75.549548,10.423459],[-75.549014,10.423284],[-75.550126,10.421581],[-75.550374,10.421927],[-75.550602,10.421943],[-75.550776,10.422762],[-75.550587,10.422776],[-75.550929,10.424585],[-75.550729,10.424608],[-75.551161,10.427155]]]}},{"type":"Feature","properties":{"i":2,"ha":24.6},"geometry":{"type":"Polygon","coordinates":[[[-75.548817,10.428514],[-75.548888,10.428682],[-75.547726,10.42948],[-75.547402,10.429625],[-75.545894,10.430636],[-75.544751,10.429441],[-75.545323,10.428398],[-75.544728,10.426891],[-75.546051,10.425457],[-75.548434,10.423417],[-75.548766,10.423588],[-75.549009,10.423291],[-75.549519,10.423472],[-75.549292,10.42434],[-75.549049,10.425198],[-75.548881,10.426739],[-75.548817,10.428514]]]}},{"type":"Feature","properties":{"i":1,"ha":18.4},"geometry":{"type":"Polygon","coordinates":[[[-75.551209,10.427141],[-75.550803,10.425113],[-75.550748,10.424617],[-75.550933,10.42459],[-75.550599,10.42278],[-75.550784,10.42277],[-75.550613,10.421935],[-75.550384,10.421918],[-75.550127,10.42158],[-75.550618,10.421229],[-75.550722,10.420828],[-75.552774,10.421341],[-75.553795,10.423227],[-75.554293,10.424452],[-75.553996,10.424863],[-75.553507,10.42558],[-75.551209,10.427141]]]}}]}}; // ev: [área, lat, lon, año, mes, día, tipo(0 red,1 acometida), cat predio, horas de parada]
+const EV = DATA.ev;
 const MES = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+const mes = m => MES[m-1].toLowerCase();
+const CAT = ["Restaurante, bar o panadería","Hotel u hospedaje","Comercio y servicios","Residencial","Institucional"];
 const YEARS = [{y:2024,c:"var(--gr)",dash:"2 5"},{y:2025,c:"var(--o)",dash:"8 5"},{y:2026,c:"var(--g)",dash:""}];
-const SEAS = [
-  {id:"p",lab:"2025 II · Piloto",pol:[0],ch:[[2025,9],[2025,10]],post:[[2025,11],[2025,12],[2026,1],[2026,2],[2026,3]],chTxt:"sep–oct 2025",postTxt:"nov 2025 – mar 2026"},
-  {id:"a",lab:"2026 I",pol:[1],ch:[[2026,6]],post:[[2026,7],[2026,8],[2026,9],[2026,10],[2026,11]],chTxt:"jun 2026",postTxt:"jul – nov 2026"},
-  {id:"b",lab:"2026 II",pol:[2],ch:[[2026,9],[2026,10]],post:[[2026,11]],chTxt:"sep–oct 2026",postTxt:"nov 2026"},
-  {id:"t",lab:"Todos los polígonos",pol:[0,1,2],ch:[],post:[]}
+const AREAS = [
+  {lab:"2025 II · Piloto",name:"Temporada 2025 II · Piloto",calles:"Calle del Porvenir y Calle del Colegio",chTxt:"1 sep – 22 oct 2025",
+   ch:[[2025,9],[2025,10]],post:[[2025,11],[2025,12],[2026,1],[2026,2],[2026,3]]},
+  {lab:"2026 I",name:"Temporada 2026 I",calles:"Santo Domingo y Santa Teresa",chTxt:"junio 2026",
+   ch:[[2026,6]],post:[[2026,7],[2026,8],[2026,9],[2026,10],[2026,11]]},
+  {lab:"2026 II",name:"Temporada 2026 II",calles:"San Diego",chTxt:"septiembre – octubre 2026",
+   ch:[[2026,9],[2026,10]],post:[[2026,11]]}
 ];
-const noData = (y,m) => (y===2026 && m>=4 && m<=7) || (y===2026 && m===12);
+const HA = {}; for(const f of DATA.areas.features) HA[f.properties.i]=f.properties.ha;
+const avail = (y,m) => y<2026 || m<=11;
 const partial = (y,m) => y===2026 && m===11;
-let st = {s:"p", ys:new Set([2024,2025,2026]), t:-1, g:-1};
-try{const sv=JSON.parse(localStorage.getItem("ch-obs")||"null"); if(sv){st.s=sv.s||"p";st.ys=new Set(sv.ys||[2024,2025,2026]);st.t=sv.t??-1;}}catch(e){}
-const save=()=>{try{localStorage.setItem("ch-obs",JSON.stringify({s:st.s,ys:[...st.ys],t:st.t,g:st.g}))}catch(e){}};
-
-const season = () => SEAS.find(s=>s.id===st.s);
-function cnt(y,m,d25){
-  const S=season(); let n=0;
-  for(const r of D){ if(r[1]===y && r[2]===m && S.pol.includes(r[0]) && (st.t<0||r[3]===st.t) && (st.g<0||r[4]===st.g)) n+= d25? r[6] : r[5]; }
-  return n;
-}
-const val = (y,m) => noData(y,m) ? null : cnt(y,m,false);
-const pct = (a,b) => a ? ((b-a)/a*100) : null;
+const fmtN = (x,d=2) => x.toLocaleString("es-CO",{minimumFractionDigits:d,maximumFractionDigits:d});
 const fmtP = p => p===null ? "—" : (p>0?"+":"−")+Math.abs(Math.round(p))+" %";
+const pct = (a,b) => a ? (b-a)/a*100 : null;
+const per = (list) => { if(!list.length) return ""; const [y0,m0]=list[0],[y1,m1]=list[list.length-1];
+  return list.length===1 ? `${mes(m0)} ${y0}` : (y0===y1 ? `${mes(m0)}–${mes(m1)} ${y0}` : `${mes(m0)} ${y0} – ${mes(m1)} ${y1}`); };
 
-// controles
-const seas=document.getElementById("seas"), yrs=document.getElementById("yrs");
-seas.innerHTML = SEAS.map(s=>`<button type="button" data-s="${s.id}">${s.lab}</button>`).join("");
-yrs.innerHTML = YEARS.map(o=>`<button type="button" class="chip" data-y="${o.y}" style="--c:${o.c}"><i style="border-top-style:${o.dash?'dashed':'solid'}"></i>${o.y}</button>`).join("");
-seas.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.s=b.dataset.s;render()});
-yrs.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const y=+b.dataset.y;if(st.ys.has(y)&&st.ys.size>1)st.ys.delete(y);else st.ys.add(y);render()});
-const tipo=document.getElementById("tipo");
-tipo.addEventListener("change",()=>{st.t=+tipo.value;render()});
+let st = {a:0, t:-1, w:"post", ys:[2024,2025,2026]};
+try{const sv=JSON.parse(localStorage.getItem("ch-obs2")||"null"); if(sv){st.a=[0,1,2].includes(sv.a)?sv.a:0; st.t=[-1,0,1].includes(sv.t)?sv.t:-1; st.w=sv.w==="ch"?"ch":"post"; if(Array.isArray(sv.ys)){const v=sv.ys.filter(y=>[2024,2025,2026].includes(y)); if(v.length) st.ys=v;}}}catch(e){}
+const save=()=>{try{localStorage.setItem("ch-obs2",JSON.stringify(st))}catch(e){}};
 
+const evs = (a,y,m,cut) => EV.filter(r=>r[0]===a && r[3]===y && r[4]===m && (st.t<0||r[6]===st.t) && (!cut||r[5]<=25));
+const cnt = (a,y,m,cut) => evs(a,y,m,cut).length;
+const val = (a,y,m) => avail(y,m) ? cnt(a,y,m,false) : null;
+function windowCounts(a,list){ let before=0,after=0,used=[];
+  for(const [y,m] of list){ if(!avail(y,m)) continue; const c=partial(y,m); before+=cnt(a,y-1,m,c); after+=cnt(a,y,m,c); used.push([y,m]); }
+  return {before,after,used}; }
+
+// ── estadística: prueba exacta condicional para dos conteos de Poisson con igual exposición
+const lf=[0]; for(let i=1;i<=2000;i++) lf[i]=lf[i-1]+Math.log(i);
+const bpmf=(k,n,p)=> p<=0? (k===0?1:0) : p>=1? (k===n?1:0) : Math.exp(lf[n]-lf[k]-lf[n-k]+k*Math.log(p)+(n-k)*Math.log(1-p));
+const bcdf=(k,n,p)=>{let s=0;for(let i=0;i<=k;i++)s+=bpmf(i,n,p);return Math.min(1,s)};
+function root(g,target,inc){let lo=0,hi=1;for(let i=0;i<60;i++){const mid=(lo+hi)/2,v=g(mid); if((v<target)===inc) lo=mid; else hi=mid;}return (lo+hi)/2}
+function test(before,after){
+  const n=before+after; if(n===0) return null;
+  const k=after, lower=bcdf(k,n,.5), upper=1-(k>0?bcdf(k-1,n,.5):0);
+  const p=Math.min(1,2*Math.min(lower,upper));
+  const pL = k===0?0 : root(q=>1-bcdf(k-1,n,q),0.025,true);
+  const pU = k===n?1 : root(q=>bcdf(k,n,q),0.025,false);
+  const rr=q=> q>=1? Infinity : q/(1-q);
+  return {rr: before? after/before : Infinity, lo: rr(pL), hi: rr(pU), p};
+}
+
+// ── controles
+const seas=document.getElementById("seas"), tipo=document.getElementById("tipo"), win=document.getElementById("win");
+seas.innerHTML = AREAS.map((s,i)=>`<button type="button" data-a="${i}">${s.lab}<small>${s.calles}</small></button>`).join("");
+seas.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.a=+b.dataset.a;render(true)});
+tipo.addEventListener("change",()=>{st.t=+tipo.value;render(false)});
+document.getElementById("legend").addEventListener("click",e=>{const b=e.target.closest(".ychip");if(!b)return;const y=+b.dataset.y;
+  if(st.ys.includes(y)){ if(st.ys.length>1) st.ys=st.ys.filter(v=>v!==y); } else st.ys=[...st.ys,y].sort();
+  caption(); table(); draw(true); save();});
+win.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;st.w=b.dataset.w;render(false)});
+
+function areaCard(){
+  const A=AREAS[st.a];
+  document.getElementById("acard").innerHTML = `<h2>${A.name}</h2><p><b>Área intervenida:</b> ${A.calles}</p>
+   <dl><dt>Challenge</dt><dd>${A.chTxt}</dd><dt>Meses posteriores</dt><dd>${per(A.post)}${A.post.some(([y,m])=>partial(y,m))?" (nov hasta el 25)":""}</dd>
+   <dt>Superficie</dt><dd>${fmtN(HA[st.a],1)} ha</dd><dt>Comparado con</dt><dd>los mismos meses del año anterior</dd></dl>`;
+}
 function kpis(){
-  const S=season(), out=[];
-  if(S.post.length){
-    let a=0,b=0,used=[];
-    for(const [y,m] of S.post){ if(noData(y,m)) continue; const p=partial(y,m); a+=cnt(y-1,m,p); b+=cnt(y,m,p); used.push(MES[m-1].toLowerCase()); }
-    const p=pct(a,b);
-    out.push(`<div class="k"><span class="t">Meses posteriores con datos</span><b class="${p>0?'up':''}">${fmtP(p)}</b><em>${a} → ${b} eventos</em><small>${S.postTxt} vs. mismos meses del año anterior (${used.join(", ")})</small></div>`);
-    let ca=0,cb=0; for(const [y,m] of S.ch){ if(noData(y,m)) continue; ca+=cnt(y-1,m); cb+=cnt(y,m); }
-    const cp=pct(ca,cb), hasCh=S.ch.some(([y,m])=>!noData(y,m));
-    out.push(`<div class="k"><span class="t">Durante el challenge</span><b class="${cp>0?'up':''}">${hasCh? fmtP(cp) : "sin datos"}</b>${hasCh?`<em>${ca} → ${cb} eventos</em>`:""}<small>${S.chTxt} vs. mismos meses del año anterior</small></div>`);
-  }
-  const yt=YEARS.filter(o=>st.ys.has(o.y)).map(o=>{ let n=0; for(let m=1;m<=12;m++){const v=val(o.y,m); if(v!==null) n+=v;}
-    return `<div><span>${o.y}${o.y===2026?"*":""}</span><strong style="color:${o.c}">${n}</strong></div>`; }).join("");
-  out.push(`<div class="k wide"><span class="t">Total de eventos por año</span><div class="yt">${yt}</div><small>*2026: ene–mar y ago–25 nov (sin datos abr–jul)</small></div>`);
+  const A=AREAS[st.a], out=[];
+  const P=windowCounts(st.a,A.post), C=windowCounts(st.a,A.ch);
+  const pp=pct(P.before,P.after), cp=pct(C.before,C.after);
+  out.push(`<div class="k"><span class="t">Meses posteriores</span><b class="${pp>0?'up':''}">${fmtP(pp)}</b><em>${P.before} → ${P.after} eventos</em><small>${per(A.post)} vs. año anterior</small></div>`);
+  out.push(`<div class="k"><span class="t">Durante el challenge</span><b class="${cp>0?'up':''}">${fmtP(cp)}</b><em>${C.before} → ${C.after} eventos</em><small>${per(A.ch)} vs. año anterior</small></div>`);
+  const yt=YEARS.map(o=>{let n=0;for(let m=1;m<=12;m++){const v=val(st.a,o.y,m); if(v!==null) n+=v;} return `<div><span>${o.y}${o.y===2026?"*":""}</span><strong style="color:${o.c}">${n}</strong></div>`}).join("");
+  out.push(`<div class="k wide"><span class="t">Total por año en esta área</span><div class="yt">${yt}</div><small>*2026: 1 ene – 25 nov</small></div>`);
   document.getElementById("kpis").innerHTML=out.join("");
 }
 
-function table(){
-  const ys=YEARS.filter(o=>st.ys.has(o.y));
-  let h=`<thead><tr><th>Mes</th>${ys.map(o=>`<th>${o.y}</th>`).join("")}</tr></thead><tbody>`;
-  for(let m=1;m<=12;m++){ h+=`<tr><td>${MES[m-1]}</td>${ys.map(o=>{const v=val(o.y,m);return v===null?`<td class="na">sin datos</td>`:`<td>${v}${partial(o.y,m)?"*":""}</td>`}).join("")}</tr>`; }
-  document.getElementById("tbl").innerHTML=h+"</tbody>";
-}
-
-const svg=document.getElementById("svg"), fig=document.getElementById("fig"), tip=document.getElementById("tip");
+// ── gráfica
+const svg=document.getElementById("svg"), tip=document.getElementById("tip");
 let geo=null;
-function draw(){
+function draw(anim){
   const W=svg.clientWidth, H=svg.clientHeight; if(!W) return;
-  const narrow=W<520, S=season();
-  const m={l:narrow?30:44,r:narrow?14:56,t:34,b:36}, iw=W-m.l-m.r, ih=H-m.t-m.b;
-  const ys=YEARS.filter(o=>st.ys.has(o.y));
-  const series=ys.map(o=>({...o,v:Array.from({length:12},(_,i)=>val(o.y,i+1))}));
+  const narrow=W<520, A=AREAS[st.a];
+  const m={l:narrow?30:44,r:narrow?14:56,t:30,b:34}, iw=W-m.l-m.r, ih=H-m.t-m.b;
+  const series=YEARS.filter(o=>st.ys.includes(o.y)).map(o=>({...o,v:Array.from({length:12},(_,i)=>val(st.a,o.y,i+1))}));
   let mx=Math.max(4,...series.flatMap(s=>s.v.filter(v=>v!==null)));
   const step=mx>20?5:mx>10?2:1; mx=Math.ceil(mx*1.12/step)*step;
   const X=i=>m.l+iw*(i+0.5)/12, Y=v=>m.t+ih-(v/mx)*ih;
   let g="";
-  // bandas
-  const bandMonths=(list,yrSel)=>list.map(([y,mm])=>mm);
-  const bands=[];
-  for(const [y,mm] of S.ch) bands.push({mm,cls:"var(--ch)",k:"ch"});
-  for(const [y,mm] of S.post) bands.push({mm,cls:"var(--post)",k:"post"});
-  for(const b of bands) g+=`<rect x="${m.l+iw*(b.mm-1)/12}" y="${m.t}" width="${iw/12+0.5}" height="${ih}" style="fill:${b.cls}"/>`;
-  const runs=k=>{const ms=bands.filter(b=>b.k===k).map(b=>b.mm).sort((a,b)=>a-b);const r=[];for(const x of ms){const l=r[r.length-1];if(l&&x===l[1]+1)l[1]=x;else r.push([x,x])}return r};
-  for(const [k,txt] of [["ch",narrow?"Challenge":"Challenge "+(S.chTxt||"")],["post",narrow?"Posteriores":"Meses posteriores"]])
-    if(!narrow) for(const [a,b] of runs(k)){ const cx=m.l+iw*((a-1+b)/2)/12, w=iw*(b-a+1)/12; const t= w<(narrow?70:150)? (k==="ch"?"Challenge":"Post.") : txt;
-      g+=`<text x="${cx}" y="${m.t-10}" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--bandInk)">${t}</text>`; }
-  // rejilla
-  for(let v=0;v<=mx;v+=step){ g+=`<line x1="${m.l}" x2="${m.l+iw}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/>`;
-    g+=`<text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end" font-size="12" style="fill:var(--mut)">${v}</text>`; }
-  for(let i=0;i<12;i++) g+=`<text x="${X(i)}" y="${H-12}" text-anchor="middle" font-size="12" style="fill:var(--mut)">${narrow?MES[i][0]:MES[i]}</text>`;
-  if(st.ys.has(2026)) g+=`<text x="${(X(3)+X(6))/2}" dy="0" y="${m.t+18}" text-anchor="middle" font-size="12" font-style="italic" style="fill:var(--mut)">sin datos 2026</text>`;
-  // líneas
+  const bands=[...A.ch.map(([y,mm])=>({mm,k:"ch"})),...A.post.map(([y,mm])=>({mm,k:"post"}))];
+  for(const k of ["ch","post"]){ const ms=bands.filter(b=>b.k===k).map(b=>b.mm).sort((a,b)=>a-b); const rr=[];
+    for(const x of ms){const l=rr[rr.length-1]; if(l&&x===l[1]+1) l[1]=x; else rr.push([x,x]);}
+    for(const [a,b] of rr) g+=`<rect x="${m.l+iw*(a-1)/12}" y="${m.t}" width="${iw*(b-a+1)/12}" height="${ih}" rx="6" style="fill:var(--${k});opacity:.75"/>`; }
+  if(!narrow){ for(const k of ["ch","post"]){ const ms=bands.filter(b=>b.k===k).map(b=>b.mm).sort((a,b)=>a-b); const runs=[];
+      for(const x of ms){const l=runs[runs.length-1]; if(l&&x===l[1]+1) l[1]=x; else runs.push([x,x]);}
+      for(const [a,b] of runs){ const w=iw*(b-a+1)/12, t=k==="ch"?(w<110?"Challenge":"Challenge"):(w<150?"Posteriores":"Meses posteriores");
+        g+=`<text x="${m.l+iw*((a-1+b)/2)/12}" y="${m.t-9}" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--bandInk)">${t}</text>`; } } }
+  for(let v=0;v<=mx;v+=step){ g+=`<line x1="${m.l}" x2="${m.l+iw}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)" stroke-width="${v===0?1.2:.8}"/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end" font-size="12" style="fill:var(--mut)">${v}</text>`; }
+  for(let i=0;i<12;i++) g+=`<text x="${X(i)}" y="${H-10}" text-anchor="middle" font-size="12" style="fill:var(--mut)">${narrow?MES[i][0]:MES[i]}</text>`;
   const ends=[];
+  g+=`<defs>${series.map(s=>`<linearGradient id="gf${s.y}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${s.c};stop-opacity:${s.y===2026?.22:.10}"/><stop offset="1" style="stop-color:${s.c};stop-opacity:0"/></linearGradient>`).join("")}</defs>`;
   for(const s of series){
-    let d="",pen=false; s.v.forEach((v,i)=>{ if(v===null){pen=false;return} d+=(pen?"L":"M")+X(i)+","+Y(v); pen=true; });
-    g+=`<path d="${d}" fill="none" style="stroke:${s.c}" stroke-width="${s.y===2026?3.2:2.4}" stroke-dasharray="${s.dash}" stroke-linejoin="round" stroke-linecap="round"/>`;
-    s.v.forEach((v,i)=>{ if(v===null) return; const part=partial(s.y,i+1);
-      g+=`<circle cx="${X(i)}" cy="${Y(v)}" r="${s.y===2026?5:4}" style="fill:${part||s.y!==2026?'var(--card)':s.c};stroke:${s.c}" stroke-width="2.4"/>`; });
+    const segs=[]; let cur=[]; s.v.forEach((v,i)=>{ if(v===null){ if(cur.length) segs.push(cur); cur=[]; } else cur.push([X(i),Y(v)]); }); if(cur.length) segs.push(cur);
+    const w = s.y===2026?3.2:2.2;
+    for(const sg of segs){
+      const d=smooth(sg);
+      if(sg.length>1 && s.y===2026) g+=`<path d="${d}L${sg[sg.length-1][0]},${Y(0)}L${sg[0][0]},${Y(0)}Z" style="fill:url(#gf${s.y})" class="area"/>`;
+      g+=`<path d="${d}" fill="none" style="stroke:${s.c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" class="ln"/>`;
+    }
     let li=-1; s.v.forEach((v,i)=>{if(v!==null)li=i});
-    if(li>=0) ends.push({x:X(li)+9,y:Y(s.v[li])+4,c:s.c,t:s.y});
+    if(li>=0){ const part=partial(s.y,li+1);
+      g+=`<circle cx="${X(li)}" cy="${Y(s.v[li])}" r="${s.y===2026?5:4}" style="fill:${part?'var(--card)':s.c};stroke:${part?s.c:'var(--card)'}" stroke-width="2.2"/>`;
+      ends.push({x:X(li)+10,y:Y(s.v[li])+4,c:s.c,t:s.y}); }
   }
   if(!narrow){ ends.sort((a,b)=>a.y-b.y); for(let k=1;k<ends.length;k++) if(Math.abs(ends[k].x-ends[k-1].x)<40 && ends[k].y-ends[k-1].y<14) ends[k].y=ends[k-1].y+14;
     for(const e of ends) g+=`<text x="${e.x}" y="${e.y}" font-size="12" font-weight="700" style="fill:${e.c}">${e.t}</text>`; }
-  g+=`<line id="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t+ih}" style="stroke:var(--mut)" stroke-dasharray="3 3" opacity="0"/>`;
-  g+=`<rect id="hit" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/>`;
-  svg.innerHTML=g; geo={m,iw,ih,X,series,W};
+  g+=`<line id="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t+ih}" style="stroke:var(--mut)" stroke-width="1" opacity="0"/><g id="hd"></g>`;
+  svg.innerHTML=g; geo={m,iw,X,Y,series,W};
+  if(anim && !matchMedia("(prefers-reduced-motion: reduce)").matches){
+    for(const p of svg.querySelectorAll(".ln")){ const L0=p.getTotalLength(); p.style.strokeDasharray=L0; p.style.strokeDashoffset=L0; p.getBoundingClientRect(); p.style.transition="stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1)"; p.style.strokeDashoffset=0; }
+    for(const a of svg.querySelectorAll(".area")){ a.style.opacity=0; a.getBoundingClientRect(); a.style.transition="opacity .9s ease .2s"; a.style.opacity=1; }
+  }
+}
+// curva monótona (Fritsch–Carlson): suave, sin pasar por debajo de 0 ni inventar picos
+function smooth(P){
+  const n=P.length; if(n===1) return `M${P[0][0]},${P[0][1]}`; if(n===2) return `M${P[0][0]},${P[0][1]}L${P[1][0]},${P[1][1]}`;
+  const dx=[],sl=[]; for(let i=0;i<n-1;i++){ dx[i]=P[i+1][0]-P[i][0]; sl[i]=(P[i+1][1]-P[i][1])/dx[i]; }
+  const t=[sl[0]]; for(let i=1;i<n-1;i++) t[i]= sl[i-1]*sl[i]<=0 ? 0 : 3*(dx[i-1]+dx[i])/((2*dx[i]+dx[i-1])/sl[i-1]+(dx[i]+2*dx[i-1])/sl[i]); t[n-1]=sl[n-2];
+  let d=`M${P[0][0]},${P[0][1]}`;
+  for(let i=0;i<n-1;i++){ const h=dx[i]/3; d+=`C${P[i][0]+h},${P[i][1]+t[i]*h} ${P[i+1][0]-h},${P[i+1][1]-t[i+1]*h} ${P[i+1][0]},${P[i+1][1]}`; }
+  return d;
 }
 function hover(e){
   if(!geo) return; const r=svg.getBoundingClientRect(), x=e.clientX-r.left;
   const i=Math.max(0,Math.min(11,Math.floor((x-geo.m.l)/geo.iw*12)));
-  const xh=svg.querySelector("#xh"); xh.setAttribute("x1",geo.X(i)); xh.setAttribute("x2",geo.X(i)); xh.setAttribute("opacity",1);
-  const S=season(), inCh=S.ch.find(([y,m])=>m===i+1), inPost=S.post.find(([y,m])=>m===i+1);
+  const xh=svg.querySelector("#xh"); xh.setAttribute("x1",geo.X(i)); xh.setAttribute("x2",geo.X(i)); xh.setAttribute("opacity",.5);
+  svg.querySelector("#hd").innerHTML=geo.series.map(s=>s.v[i]===null?"":`<circle cx="${geo.X(i)}" cy="${geo.Y(s.v[i])}" r="5.5" style="fill:${s.c};stroke:var(--card)" stroke-width="2.5"/>`).join("");
+  const A=AREAS[st.a], inCh=A.ch.find(([y,m])=>m===i+1), inPost=A.post.find(([y,m])=>m===i+1);
   const tag= inCh?` · challenge ${inCh[0]}`: inPost?` · posterior (${inPost[0]})`:"";
-  tip.innerHTML=`<b>${MES[i]}${tag}</b>`+geo.series.map(s=>{const v=s.v[i];return `<span style="--c:${s.c}"><i></i>${s.y}: ${v===null?"sin datos":v+(partial(s.y,i+1)?" (1–25 nov)":"")}</span>`}).join("");
+  tip.innerHTML=`<b>${MES[i]}${tag}</b>`+geo.series.map(s=>{const v=s.v[i];return `<span style="--c:${s.c}"><i></i>${s.y}: ${v===null?"aún sin datos":v+(partial(s.y,i+1)?" (1–25 nov)":"")}</span>`}).join("");
   tip.style.opacity=1; const tw=tip.offsetWidth; let lx=geo.X(i)+14; if(lx+tw>geo.W) lx=geo.X(i)-tw-14; if(lx<4) lx=4;
   tip.style.left=lx+"px"; tip.style.top=(geo.m.t+6)+"px";
 }
-svg.addEventListener("pointermove",hover);
-svg.addEventListener("pointerdown",hover);
-svg.addEventListener("pointerleave",()=>{tip.style.opacity=0;const xh=svg.querySelector("#xh");if(xh)xh.setAttribute("opacity",0)});
+svg.addEventListener("pointermove",hover); svg.addEventListener("pointerdown",hover);
+svg.addEventListener("pointerleave",()=>{tip.style.opacity=0;const xh=svg.querySelector("#xh");if(xh)xh.setAttribute("opacity",0);const hd=svg.querySelector("#hd");if(hd)hd.innerHTML=""});
 
-function render(){
-  for(const b of seas.children) b.setAttribute("aria-pressed",b.dataset.s===st.s);
-  for(const b of yrs.children) b.setAttribute("aria-pressed",st.ys.has(+b.dataset.y));
-  tipo.value=st.t;
-  const S=season(), cap=document.getElementById("cap");
-  cap.innerHTML = (S.id==="t"?"":"<span class=\"sw\" style=\"background:var(--ch)\"></span> challenge &nbsp; <span class=\"sw\" style=\"background:var(--post)\"></span> meses posteriores. ") + (S.id==="p" ? "Cómo leerla: en <b>sep–dic</b> se compara <b>2025</b> (año del piloto) con 2024; en <b>ene–mar</b>, <b>2026</b> con 2025."
-    : S.id==="t" ? "Suma de los tres polígonos. Elige una temporada para resaltar su periodo."
-    : "Cómo leerla: compara la línea de <b>2026</b> con la de <b>2025</b> en las franjas resaltadas.");
-  kpis(); table(); draw(); save();
+function caption(){
+  const A=AREAS[st.a];
+  const how = st.a===0 ? "En <b>sep–dic</b> compara <b>2025</b> con 2024; en <b>ene–mar</b>, <b>2026</b> con 2025."
+                       : "Compara la línea de <b>2026</b> con la de <b>2025</b> en las franjas resaltadas.";
+  document.getElementById("cap").innerHTML = `<span class="sw" style="background:var(--ch)"></span>Challenge (${A.chTxt}) &nbsp; <span class="sw" style="background:var(--post)"></span>Meses posteriores. ${how}`;
+  document.getElementById("legend").innerHTML = `<span>Años:</span>` + YEARS.map(o=>`<button type="button" class="ychip" data-y="${o.y}" aria-pressed="${st.ys.includes(o.y)}" style="--c:${o.c}"><i></i>${o.y}${o.y===2026?" (hasta 25 nov)":""}</button>`).join("");
 }
-const ro=new ResizeObserver(draw); ro.observe(svg);
-render();
+function table(){
+  const YS=YEARS.filter(o=>st.ys.includes(o.y));
+  let h=`<thead><tr><th>Mes</th>${YS.map(o=>`<th>${o.y}</th>`).join("")}</tr></thead><tbody>`;
+  for(let m=1;m<=12;m++) h+=`<tr><td>${MES[m-1]}</td>${YS.map(o=>{const v=val(st.a,o.y,m);return v===null?`<td>—</td>`:`<td>${v}${partial(o.y,m)?"*":""}</td>`}).join("")}</tr>`;
+  document.getElementById("tbl").innerHTML=h+`</tbody><caption style="caption-side:bottom;text-align:left;font-size:13px;color:var(--mut);padding-top:6px">*1–25 de noviembre. — : mes aún no transcurrido.</caption>`;
+}
+
+// ── solidez
+function solidez(){
+  const A=AREAS[st.a], P=windowCounts(st.a,A.post), T=test(P.before,P.after);
+  let badge="", txt="";
+  if(!T){ badge=`<span class="badge b-mid">Sin eventos para comparar</span>`; txt="No hubo eventos en ninguno de los dos periodos."; }
+  else{
+    const sig=T.p<0.05;
+    badge = sig && T.rr<1 ? `<span class="badge b-ok">Baja estadísticamente significativa</span>`
+          : sig && T.rr>1 ? `<span class="badge b-no">Alza estadísticamente significativa</span>`
+          : T.rr<1 ? `<span class="badge b-mid">Tendencia a la baja, aún no concluyente</span>`
+          : `<span class="badge b-mid">Sin cambio claro</span>`;
+    const rr = isFinite(T.rr)? fmtN(T.rr) : "—", hi = isFinite(T.hi)? fmtN(T.hi) : "∞";
+    txt = `<p class="num">Razón de tasas <b>${rr}</b> · IC 95 %: ${fmtN(T.lo)} – ${hi} · valor p = <b>${T.p<0.001?"&lt; 0,001":fmtN(T.p,3)}</b></p>
+      <p>${sig&&T.rr<1 ? `Con ${P.before} eventos antes y ${P.after} después, es muy poco probable que una baja de este tamaño se deba solo al azar.`
+        : T.rr<1 ? `La baja de ${P.before} a ${P.after} eventos va en la dirección esperada, pero con conteos de este tamaño todavía podría explicarse por variación normal. Se necesitan más meses de seguimiento para confirmarla.`
+        : `Los conteos no muestran una baja en este periodo.`}</p>`;
+    if(A.post.length<3) txt+=`<p>Esta temporada solo tiene ${A.post.length===1?"un mes":"pocos meses"} posterior${A.post.length===1?"":"es"} con datos; la lectura es preliminar.</p>`;
+  }
+  document.getElementById("stat").innerHTML=`<h3>Meses posteriores: ${per(A.post)}</h3>${badge}${txt}
+    <p style="font-size:13px;color:var(--mut)">Prueba exacta para dos conteos de Poisson con igual duración (binomial condicional), bilateral.</p>`;
+  // referencia: otras áreas en la misma ventana, cada una por separado
+  const rows=AREAS.map((o,i)=>{ if(i===st.a) return ""; const W=windowCounts(i,A.post);
+    const started = o.ch[0][0]*12+o.ch[0][1] <= A.post[A.post.length-1][0]*12+A.post[A.post.length-1][1];
+    return `<tr><td>${o.name}<br><small style="color:var(--mut)">${started?"ya intervenida en parte de este periodo":"aún sin intervenir en este periodo"}</small></td><td class="num">${W.before} → ${W.after}</td><td class="num">${fmtP(pct(W.before,W.after))}</td></tr>`; }).join("");
+  const W0=windowCounts(st.a,A.post);
+  document.getElementById("refbox").innerHTML=`<h3>Referencia: ¿cambió toda la zona o solo el área intervenida?</h3>
+    <p style="margin:4px 0">Mismos meses (${per(A.post)} vs. año anterior), en cada área por separado. Si las áreas sin intervenir no bajan, la baja del área intervenida no se explica por un cambio general en la red.</p>
+    <table class="ref"><tr><td><b>${A.name}</b> (esta área)</td><td class="num">${W0.before} → ${W0.after}</td><td class="num">${fmtP(pct(W0.before,W0.after))}</td></tr>${rows}</table>`;
+}
+
+// ── mapas
+let mapA=null,mapB=null,layA=null,layB=null,poly=null,polyB=null,sync=false,tileFails=0;
+function makeMap(id){
+  const mp=L.map(id,{zoomControl:true,scrollWheelZoom:false,dragging:!L.Browser.mobile,tap:false,attributionControl:true});
+  const t=L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{maxZoom:20,subdomains:"abcd",attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>'});
+  t.on("tileerror",()=>{ if(++tileFails>4) document.getElementById("tilenote").hidden=false; });
+  t.addTo(mp); return mp;
+}
+function initMaps(){
+  if(typeof L==="undefined"){ document.getElementById("tilenote").hidden=false; document.getElementById("tilenote").textContent="El mapa no pudo cargar en esta vista."; return; }
+  mapA=makeMap("mapA"); mapB=makeMap("mapB");
+  const link=(a,b)=>a.on("moveend",()=>{ if(sync) return; sync=true; b.setView(a.getCenter(),a.getZoom(),{animate:false}); setTimeout(()=>{sync=false},0); });
+  link(mapA,mapB); link(mapB,mapA);
+}
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function pts(list,yearShift,color){
+  const by=new Map();
+  for(const [y,m] of list){ if(!avail(y,m)) continue; for(const r of evs(st.a,y+yearShift,m,partial(y,m))){ const k=r[1]+","+r[2]; if(!by.has(k)) by.set(k,[]); by.get(k).push(r);} }
+  const lay=L.layerGroup(); let n=0;
+  for(const [k,rs] of [...by.entries()].sort((a,b)=>a[1].length-b[1].length)){
+    n+=rs.length; const c=rs.length, rad=5+Math.min(c-1,3)*2.6;
+    const items=rs.map(r=>`<li>${r[5]} ${mes(r[4])} ${r[3]} · ${r[6]?"acometida":"red"} · ${fmtN(r[8],1)} h de atención</li>`).join("");
+    L.circleMarker([rs[0][1],rs[0][2]],{radius:rad,color:"#fff",weight:1.5,fillColor:color,fillOpacity:.88})
+      .bindPopup(`<b>${c} desobstrucci${c>1?"ones":"ón"}</b><br>${CAT[rs[0][7]]}<ul class="pl">${items}</ul>`).addTo(lay);
+  }
+  return {lay,n,pred:by.size};
+}
+function maps(fit){
+  const A=AREAS[st.a], list = st.w==="ch"? A.ch : A.post;
+  for(const b of win.children) b.setAttribute("aria-pressed",b.dataset.w===st.w);
+  const used=list.filter(([y,m])=>avail(y,m)), prev=used.map(([y,m])=>[y-1,m]);
+  document.getElementById("mA_t").textContent=`Año anterior: ${per(prev)}`;
+  document.getElementById("mB_t").textContent=`${st.w==="ch"?"Durante el challenge":"Después del challenge"}: ${per(used)}`;
+  if(!mapA) return;
+  for(const l of [layA,layB,poly,polyB]) if(l) l.remove();
+  const f=DATA.areas.features.find(x=>x.properties.i===st.a);
+  const ps={color:css("--g")||"#00542F",weight:2.5,dashArray:"6 5",fillColor:"#FCC000",fillOpacity:.12};
+  poly=L.geoJSON(f,{style:ps,interactive:false}).addTo(mapA); polyB=L.geoJSON(f,{style:ps,interactive:false}).addTo(mapB);
+  const a=pts(list,-1,"#F39200"), b=pts(list,0,css("--g")||"#00542F");
+  layA=a.lay.addTo(mapA); layB=b.lay.addTo(mapB);
+  document.getElementById("mA_s").textContent=`${a.n} desobstrucciones en ${a.pred} predios`;
+  document.getElementById("mB_s").textContent=`${b.n} desobstrucciones en ${b.pred} predios`;
+  const bnds=poly.getBounds();
+  setTimeout(()=>{ sync=true; mapA.invalidateSize(false); mapB.invalidateSize(false);
+    if(fit||!mapA._loaded){ mapA.fitBounds(bnds,{padding:[18,18],animate:false}); mapB.fitBounds(bnds,{padding:[18,18],animate:false}); }
+    setTimeout(()=>{sync=false},0); },60);
+}
+
+function render(fit){
+  for(const b of seas.children) b.setAttribute("aria-pressed",+b.dataset.a===st.a);
+  tipo.value=st.t;
+  areaCard(); kpis(); caption(); table(); draw(true); solidez(); maps(fit); save();
+}
+const ro=new ResizeObserver(()=>draw(false)); ro.observe(svg);
+initMaps();
+render(true);
 }
 </script>
 </body>
